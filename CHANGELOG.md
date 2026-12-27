@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `lookup_threat_intel` attached the note "The providers' answers do not support a verdict; read each provider's detail." to `malicious` and `suspicious` results. That note is now added only when the combined verdict is `inconclusive` and at least one provider had data.
 - A local vulnerability feed (`WAZUH_VULN_KEV_URL`, `WAZUH_VULN_EPSS_URL`) given as a Windows path such as `C:\feeds\kev.json` or as a `file:///C:/...` URL could not be read, so priorities that need it came back `unknown`. Percent-encoding in `file://` URLs, such as `%20`, is now decoded on every platform.
 - `/ready` stayed `200` when Redis went down after startup, although session requests were already answered with `503`. It now returns `503`, as documented.
+- On Wazuh 5.x, `check_blocked_ip` without an `agent_id` left waiting fleet-wide block requests out of `pending_requests`.
 
 ## [5.3.0] - 2026-12-19
 
