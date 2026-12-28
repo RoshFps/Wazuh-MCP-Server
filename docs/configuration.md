@@ -231,6 +231,7 @@ With `REDIS_URL` set, the server starts even if Redis is unreachable. While Redi
 | `WAZUH_TOOLSETS` | `all` | Comma-separated toolsets to expose: `alerts`, `agents`, `vulnerabilities`, `analysis`, `web_search`, `threat_intel`, `compliance`, `system`, `response`, or `all`. Unknown names fail startup |
 | `WAZUH_DISABLED_TOOLS` | *(none)* | Comma-separated tool names to hide, applied after `WAZUH_TOOLSETS`. Unknown names fail startup |
 | `MAX_TOOL_RESPONSE_CHARS` | `1000000` | Maximum characters in one tool result (positive integer). Longer results are cut, with a note asking the caller to narrow the query |
+| `WAZUH_SIGMA_STAGING_DIR` | *(none)* | An absolute path to an existing directory the server can write to. Set, it lists `save_sigma_rule`, which writes Sigma rule drafts there for review and nowhere else. A path that is relative, missing or not writable fails startup |
 | `WAZUH_ATTACK_TACTIC_WEIGHTS` | *(defaults)* | *Strict.* Weights `get_attack_chains` gives ATT&CK tactics, as comma-separated `tactic=weight` with a tactic name or ID, e.g. `Lateral Movement=8,TA0040=10`. Unlisted tactics keep their [default](api/security-analysis.md#score). Weights are numbers from 0 to 100; an unknown tactic or a bad weight fails startup |
 | `WAZUH_ATTACK_PROGRESSION_WEIGHT` | `2` | *Strict.* Points `get_attack_chains` adds for each step further along the ATT&CK matrix, 0 to 100 |
 | `RESPONSE_FORMAT` | `json` | `gcf` encodes the record results of `get_wazuh_alerts`, `search_security_events`, `get_wazuh_vulnerabilities` and `get_wazuh_critical_vulnerabilities` in Graph Compact Format, which uses fewer tokens and loses no data. It needs the `gcf-python` package, which `requirements.txt` and the Docker image include. Without it, and on any encoding error, results fall back to JSON. Any other value means JSON |
@@ -238,7 +239,7 @@ With `REDIS_URL` set, the server starts even if Redis is unreachable. While Redi
 How tool exposure works:
 
 - **Hidden tools** are removed from `tools/list`. A `tools/call` for one returns an `isError` result: `Tool '<name>' is disabled on this server`. Scope filtering still applies to the tools that remain.
-- **Catalogue size:** the full catalogue of 73 tools is about 57 KB of JSON (58 KB with `lookup_threat_intel`) and is sent to the model with every request. Trimming it helps small local models most; see [Local LLMs](LOCAL_LLM.md).
+- **Catalogue size:** the full catalogue of 75 tools is about 60 KB of JSON (61 KB with `lookup_threat_intel`) and is sent to the model with every request. Trimming it helps small local models most; see [Local LLMs](LOCAL_LLM.md).
 - **External traffic:** `web_search` (`search_external_context`) and `threat_intel` (`lookup_threat_intel`, listed only when `WAZUH_THREAT_INTEL=true`) are the toolsets that send data outside your network. Vulnerability intelligence downloads two public feeds but sends nothing. Drop them for air-gapped deployments.
 - **Annotations and schemas:** every tool carries MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and a closed input schema (`additionalProperties: false`). Annotations are hints for clients; the server still enforces authorization by scope.
 

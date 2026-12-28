@@ -19,6 +19,9 @@ pydantic>=2.12.0,<3.0.0
 # Environment configuration
 python-dotenv>=1.0.0,<2.0.0
 
+# Sigma rule drafts (safe loading only)
+pyyaml>=6.0.1,<7.0.0
+
 # Authentication (JWT, HS256)
 pyjwt[crypto]>=2.9.0,<3.0.0
 python-multipart>=0.0.20,<1.0.0  # Form parsing for the OAuth token endpoint

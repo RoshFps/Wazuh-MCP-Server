@@ -11,6 +11,9 @@ Tools in the `analysis` toolset, plus the two that send data outside the Wazuh d
 | [`get_alert_geo_distribution`](#get_alert_geo_distribution) | `analysis` | Source countries of alerts, and the cities, IPs and rules of one country | Indexer |
 | [`detect_beaconing`](#detect_beaconing) | `analysis` | Addresses whose alerts arrive at regular intervals | Indexer |
 | [`run_threat_hunt`](#run_threat_hunt) | `analysis` | Named hunts for the traces of common attack techniques | Indexer |
+| [`draft_sigma_rule`](#draft_sigma_rule) | `analysis` | A Sigma rule drafted from the alerts one rule produced | Indexer |
+| [`test_sigma_rule`](#test_sigma_rule) | `analysis` | Validate a Sigma rule, convert it, and run it over a time window | Indexer |
+| [`save_sigma_rule`](#save_sigma_rule) | `analysis` | Write a valid rule to the staging directory for review (`wazuh:write`) | Server file system |
 | [`check_ioc_reputation`](#check_ioc_reputation) | `analysis` | Local sighting count and highest alert level for an indicator | Indexer |
 | [`perform_risk_assessment`](#perform_risk_assessment) | `analysis` | Weighted risk score for one agent or the environment | Manager API + Indexer |
 | [`get_top_security_threats`](#get_top_security_threats) | `analysis` | Rules ranked by severity, volume and spread | Indexer |
@@ -582,6 +585,127 @@ A 4.x auditd alert holds a command as separate arguments, so for hunts that cove
 - The patterns are substring matches on unanalysed fields, which is slower than a term query. Keep long windows for when they are needed.
 
 ---
+
+## Sigma rule drafts
+
+Three tools for working on detections without touching detection: `draft_sigma_rule` writes a rule from alerts that already fired, `test_sigma_rule` checks a rule and shows what it would have matched, and `save_sigma_rule` puts a finished draft in a directory for an operator. None of them installs anything. Wazuh keeps running exactly the rules it had.
+
+What a rule means here:
+
+- **Field names are index field names, used as written.** On Wazuh 4.x that is `wazuh-alerts-*` (`data.srcip`, `data.srcuser`, `syscheck.path`, `data.win.eventdata.image`). On 5.x it is the WCS schema of `wazuh-findings-v5*` and `wazuh-events-v5*` (`source.ip`, `process.command_line`, `user.name`). A rule taken from the public Sigma repository uses that repository's field names (`Image`, `CommandLine`) and has to be mapped to yours first; `test_sigma_rule` names every field that does not exist in the index.
+- **On 4.x a Sigma rule is a search, not an engine rule.** The Wazuh 4.x analysis engine reads its own XML rules. A Sigma rule here runs as an Indexer query over alerts that Wazuh has already raised, so it can narrow or combine them but cannot see events that raised no alert. On 5.x, `source: "events"` runs it over every stored event.
+- **Supported:** the `detection` section with field/value maps, lists of maps (or), value lists (or), keyword lists, the modifiers `contains`, `startswith`, `endswith`, `all`, `re` (with `i`), `cidr`, `exists`, `gt`, `gte`, `lt`, `lte`, the wildcards `*` and `?` with `\*`, `\?`, `\\` as literals, and conditions with `and`, `or`, `not`, parentheses, `1 of name*`, `all of them` and `N of ...`.
+- **Rejected by name, never ignored:** correlation rules, `timeframe`, aggregations in a condition (`| count() > 5`), and other modifiers (`base64`, `windash`, `fieldref`, ...).
+
+How values are matched:
+
+| In the rule | Query | Notes |
+|---|---|---|
+| a string | `term`, case-insensitive | Sigma compares without regard to case |
+| a string with `*` or `?`, `contains`, `endswith` | `wildcard`, case-insensitive | a leading wildcard scans every value; the result warns |
+| `startswith` | `prefix`, case-insensitive | |
+| a number or boolean | `term` | |
+| `null`, `exists: false` | field absent | |
+| `re` | `regexp` | Lucene syntax: the pattern must match the whole value; no `\d`, `\w`, `^`, `$` or lookarounds |
+| `cidr` on an `ip` field (5.x) | `term` with the network | any prefix length, IPv4 and IPv6 |
+| `cidr` on a keyword field (4.x `data.srcip`) | `prefix` on the text | only `/8`, `/16`, `/24`, `/32`; anything else is an error, not an approximation |
+| any of these on an analysed text field (`rule.description`, `full_log`, `message`) | `match_phrase` | wildcards and anchors are dropped with a warning |
+| a keyword list | `match_phrase` on `full_log` (4.x) or `message` (5.x) | |
+
+## draft_sigma_rule
+
+Reads the alerts one Wazuh rule produced in a window (up to 200, newest first) and drafts a Sigma rule from what they share.
+
+- **Scope:** `wazuh:read`
+- **Toolset:** `analysis`
+- **Data source:** Indexer (`wazuh-alerts-*`, or `wazuh-findings-v5*` on 5.x)
+- **Wazuh versions:** 4.8.0 and later, and 5.x
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `rule_id` | string | yes | | The rule whose alerts are the pattern |
+| `agent_id` | string | no | all agents | |
+| `fields` | array of strings | no | the constant fields | 1 to 20 field names: build the selection from exactly these |
+| `time_range` | string | no | `24h` | `1h`, `6h`, `12h`, `24h`, `7d`, `30d` |
+| `start` | string | no | | ISO 8601 or date math; overrides `time_range` |
+| `end` | string | no | `now` | ISO 8601 or date math |
+
+### Result
+
+- `rule`: the draft as YAML, or `null` when there is no alert or nothing in common. It has `status: experimental`, a `level` taken from the highest alert level seen, ATT&CK tags from the alerts, and an `id` derived from its content, so the same alerts give the same rule.
+- `based_on`: the rule, window, total alerts and how many were sampled.
+- `fields.constant`: every field with one value in all sampled alerts. `fields.varying`: fields present in all of them with 2 to 20 values, with counts. Use these to choose `fields` on a second call.
+- `notes`: what was left out and why.
+
+How the selection is chosen: the fields with the same value in every sampled alert, at most 8. If nothing is constant, the fields that took at most 5 values, as value lists. Fields that say who or when rather than what are never used: agent, manager, rule and decoder fields, timestamps, IDs, the raw log line and GeoIP data.
+
+The draft describes what the alerts had in common. Whether that is what makes them worth detecting is a judgement: a field can be constant because of the attack or because of how one host is configured. Run the draft through `test_sigma_rule` and read the matches before going further.
+
+```json
+{ "name": "draft_sigma_rule", "arguments": { "rule_id": "5710", "time_range": "7d", "fields": ["data.srcuser", "data.srcip"] } }
+```
+
+## test_sigma_rule
+
+Validates a Sigma rule, converts its detection to an Indexer query for this deployment, and runs it over a time window.
+
+- **Scope:** `wazuh:read`
+- **Toolset:** `analysis`
+- **Data source:** Indexer. Without `WAZUH_INDEXER_HOST` the rule is still validated and converted, with a warning that field names were not checked and it was not run
+- **Wazuh versions:** 4.8.0 and later, and 5.x
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `rule` | string | yes | | The rule as YAML, one document, at most 20,000 characters, no YAML aliases |
+| `run` | boolean | no | `true` | `false` validates and converts only |
+| `source` | string | no | `alerts` | `events` is Wazuh 5.x only |
+| `time_range` | string | no | `24h` | The window to run over: `1h`, `6h`, `12h`, `24h`, `7d`, `30d` |
+| `start` | string | no | | ISO 8601 or date math; overrides `time_range` |
+| `end` | string | no | `now` | ISO 8601 or date math |
+| `limit` | integer | no | `3` | 0 to 10 example matches |
+| `monitor_interval_minutes` | integer | no | | 1 to 1440: also return an Alerting monitor definition |
+
+### Result
+
+- `valid`, with `errors` when it is not. An invalid rule is neither converted nor run.
+- `warnings`: fields that exist in no index searched (that part of the rule cannot match), approximations on text fields, slow patterns, selections the condition does not use.
+- `index`, `fields` and `query`: what would be searched and the query DSL.
+- `run`: `matches`, `agents_with_matches`, the top agents, a timeline and `examples` showing the rule's fields in each match.
+- `monitor`: with `monitor_interval_minutes`, an OpenSearch Alerting query-level monitor for the rule. It is a definition only. It is `enabled: false` and has no actions; an operator creates it and adds a notification.
+
+Zero matches does not prove a rule wrong, and many matches do not prove it right. The run shows what the rule would have caught in data that already exists.
+
+```json
+{ "name": "test_sigma_rule", "arguments": { "rule": "title: SSH logins as admin from one network\nid: 6f2c1a0e-5d1b-4f6e-9a57-0c3d2b1e4f90\nlevel: medium\nlogsource:\n  product: wazuh\ndetection:\n  selection:\n    data.srcuser: admin\n    data.srcip|cidr: 45.155.205.0/24\n  condition: selection\n", "time_range": "7d" } }
+```
+
+## save_sigma_rule
+
+Writes a valid rule to the server's staging directory as `<title>-<first 8 of id>.yml`, and with `monitor_interval_minutes` the monitor definition next to it as `.monitor.json`.
+
+- **Scope:** `wazuh:write`. With `WAZUH_REQUIRE_ACTION_CONFIRMATION` on it also needs `confirm: true`, like the other write tools
+- **Toolset:** `analysis`
+- **Listed only when** `WAZUH_SIGMA_STAGING_DIR` is set (see [configuration](../configuration.md#tool-exposure-and-output))
+- **Annotations:** `readOnlyHint: false`, `destructiveHint: false`
+
+### Parameters
+
+| Name | Type | Required | Constraints |
+|------|------|----------|-------------|
+| `rule` | string | yes | The rule as YAML. It must be valid and carry a UUID `id` |
+| `monitor_interval_minutes` | integer | no | 1 to 1440: also save the monitor definition |
+
+### What it does and does not do
+
+- Writes inside the staging directory only. The file name is built from the title's letters and digits and the rule ID, so it cannot contain a path.
+- Never overwrites. Saving the same rule again answers `unchanged`; a different rule with the same title and ID is refused.
+- Refuses a rule that does not validate or convert, and refuses when the directory already holds 1,000 files.
+- Does not run the rule, and does not contact the Manager or the Indexer to install anything. What happens to a staged file is an operator's decision.
+- Each save is written to the audit log with the rule ID and file names.
 
 ## check_ioc_reputation
 

@@ -44,6 +44,8 @@ dependencies = [
     "tenacity>=9.0.0,<10.0.0",
     # Utilities
     "python-dotenv>=1.0.0,<2.0.0",
+    # Sigma rule drafts (safe loading only)
+    "pyyaml>=6.0.1,<7.0.0",
 ]
 
 [project.optional-dependencies]

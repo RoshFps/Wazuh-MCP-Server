@@ -11,11 +11,13 @@ No configuration changes are required: a 5.3.0 configuration starts unchanged.
 | `search_installed_software`, `search_process_inventory` | `WAZUH_INDEXER_HOST` and the inventory indices (Wazuh 4.13.0 or later, or 5.x) |
 | `get_agent_services` | Wazuh 4.14.0 or later, or 5.x |
 | `get_agent_hotfixes`, `get_agent_os` | Nothing new |
-| `get_fim_events`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing`, `run_threat_hunt` | `WAZUH_INDEXER_HOST` |
+| `get_fim_events`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing`, `run_threat_hunt`, `draft_sigma_rule` | `WAZUH_INDEXER_HOST` |
+| `test_sigma_rule` | Nothing to validate and convert; `WAZUH_INDEXER_HOST` to check field names and run the rule |
+| `save_sigma_rule` | `WAZUH_SIGMA_STAGING_DIR` and the `wazuh:write` scope. Not listed otherwise |
 | `search_wazuh_rules` | Nothing new on 4.x; on 5.x, Indexer read access to `wazuh-threatintel-rules` (as `get_wazuh_rules_summary`) |
 | `search_wazuh_decoders` | 4.x: `decoders:read` for the Manager API user. 5.x: Indexer read access to `wazuh-threatintel-decoders` |
 
-The catalogue grows from 61 to 73 tools (about 57 KB). If a small model struggles with it, trim it with `WAZUH_TOOLSETS` or `WAZUH_DISABLED_TOOLS`.
+The catalogue grows from 61 to 75 tools (about 60 KB). If a small model struggles with it, trim it with `WAZUH_TOOLSETS` or `WAZUH_DISABLED_TOOLS`.
 
 **Permissions.** The Manager API user needs `decoders:read` for `search_wazuh_decoders` and nothing else new. The Indexer user needs read access to `wazuh-states-inventory-packages-*`, `wazuh-states-inventory-processes-*` and `wazuh-states-inventory-system-*` on 4.x for the two fleet searches; on 5.x `wazuh-states-*` already covers the indices the new tools read.
 
@@ -24,6 +26,7 @@ The catalogue grows from 61 to 73 tools (about 57 KB). If a small model struggle
 - `WAZUH_API_MAX_REQUESTS_PER_MINUTE`: the limit on requests to the Wazuh Manager, separate from `RATE_LIMIT_REQUESTS`. The default is still 100 a minute.
 - `netapi` as a value in `WAZUH_THREAT_INTEL_PROVIDERS`. It needs no API key and is not used unless listed.
 - `threatfox`, `urlhaus`, `crowdsec` and `misp` as values in `WAZUH_THREAT_INTEL_PROVIDERS`, with `ABUSECH_AUTH_KEY`, `CROWDSEC_CTI_API_KEY`, and `MISP_URL`, `MISP_API_KEY`, `MISP_VERIFY_SSL`. None is used unless listed.
+- `WAZUH_SIGMA_STAGING_DIR`: an existing directory the server may write Sigma rule drafts to. Unset, `save_sigma_rule` is not listed.
 - `WAZUH_MASK_OUTPUT=internal` with `WAZUH_MASK_DOMAINS`, `WAZUH_MASK_NETWORKS` and `WAZUH_MASK_KEY`: masks internal addresses, hosts, users and your domains in tool results. Off unless set.
 
 **Output.**
