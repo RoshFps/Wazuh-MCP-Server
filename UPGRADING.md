@@ -19,10 +19,11 @@ The catalogue grows from 61 to 73 tools (about 57 KB). If a small model struggle
 
 **Permissions.** The Manager API user needs `decoders:read` for `search_wazuh_decoders` and nothing else new. The Indexer user needs read access to `wazuh-states-inventory-packages-*`, `wazuh-states-inventory-processes-*` and `wazuh-states-inventory-system-*` on 4.x for the two fleet searches; on 5.x `wazuh-states-*` already covers the indices the new tools read.
 
-**New settings**, both optional:
+**New settings**, all optional:
 
 - `WAZUH_API_MAX_REQUESTS_PER_MINUTE`: the limit on requests to the Wazuh Manager, separate from `RATE_LIMIT_REQUESTS`. The default is still 100 a minute.
 - `netapi` as a value in `WAZUH_THREAT_INTEL_PROVIDERS`. It needs no API key and is not used unless listed.
+- `WAZUH_MASK_OUTPUT=internal` with `WAZUH_MASK_DOMAINS`, `WAZUH_MASK_NETWORKS` and `WAZUH_MASK_KEY`: masks internal addresses, hosts, users and your domains in tool results. Off unless set.
 
 **Output.**
 

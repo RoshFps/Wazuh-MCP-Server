@@ -242,6 +242,41 @@ How tool exposure works:
 - **External traffic:** `web_search` (`search_external_context`) and `threat_intel` (`lookup_threat_intel`, listed only when `WAZUH_THREAT_INTEL=true`) are the toolsets that send data outside your network. Vulnerability intelligence downloads two public feeds but sends nothing. Drop them for air-gapped deployments.
 - **Annotations and schemas:** every tool carries MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and a closed input schema (`additionalProperties: false`). Annotations are hints for clients; the server still enforces authorization by scope.
 
+## Masking internal identifiers
+
+Off by default. With `WAZUH_MASK_OUTPUT=internal` the server replaces values that identify your own environment with stable tokens before a result leaves it. The model, the client's transcript and anything the output is pasted into then hold `masked-host-5505d77326` instead of the real name. Attacker-side values stay readable.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `WAZUH_MASK_OUTPUT` | `off` | `internal` turns masking on |
+| `WAZUH_MASK_DOMAINS` | *(none)* | Comma-separated domains you own, e.g. `corp.example,corp.internal`. Host names and e-mail addresses under them, and the domains themselves, are masked |
+| `WAZUH_MASK_NETWORKS` | *(none)* | Comma-separated networks to treat as internal in addition to the built-in ones, for your public address space, e.g. `198.51.100.0/24` |
+| `WAZUH_MASK_KEY` | *(random at start)* | At least 16 characters. Set it to get the same token for the same value across restarts and instances |
+
+A value that cannot be read (an unknown mode, a malformed network or domain, a key under 16 characters) fails startup.
+
+What is masked:
+
+| Value | Recognised by | Token |
+|-------|---------------|-------|
+| Internal IP addresses | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10` and `WAZUH_MASK_NETWORKS`, anywhere in a result | `masked-ip-…` |
+| Hosts, e-mail addresses and domains | `WAZUH_MASK_DOMAINS`, anywhere in a result | `masked-host-…`, `masked-email-…`, `masked-domain-…` |
+| Agent, manager and host names | The keys Wazuh uses for them (`agent.name`, `manager.name`, `host.name`, `agent_name`, `hostname`, `node_name`, …) and agent records | `masked-host-…` |
+| User names | `srcuser`, `dstuser`, `user`, `user.name`, `targetUserName`, `subjectUserName` and similar keys | `masked-user-…` |
+
+Once a host or user name has been seen under one of those keys, it is masked wherever else it appears in later results: in raw log lines, in summaries keyed by name, in error messages.
+
+Not masked: public addresses outside `WAZUH_MASK_NETWORKS`, domains you did not list, loopback addresses, agent IDs, rule text, file paths, process and package names, and built-in accounts such as `root`, `SYSTEM` and `Administrator`. Names shorter than three characters, numeric IDs and Windows SIDs are left alone.
+
+How it behaves:
+
+- **Tokens are stable.** A token is an HMAC of the value, so one host keeps one token through an investigation and results can still be correlated.
+- **Tokens work as arguments.** The server keeps, in memory, the value behind each token it has issued and translates tokens in tool arguments back. `get_wazuh_agents` with `name: "masked-host-5505d77326"` queries the real name. A token the instance has not issued since it started is refused with an explanation; repeat the query that produced it.
+- **Several instances.** The token-to-value table is per process. With more than one instance, set `WAZUH_MASK_KEY` on all of them so they issue the same tokens, and expect a token first seen on one instance to be unknown to another until that instance has returned the value too.
+- **Audit logs are not masked.** They stay on your side and record real values.
+
+This reduces what is exposed; it is not a guarantee. A name is recognised only after the server has seen it under a known key, so a user who appears solely inside free text is not masked, and a path such as `/home/jsmith` is masked only once `jsmith` is known. Review a sample of real output against your own requirements before relying on it.
+
 ## Active-response safety
 
 | Variable | Default | Description |
