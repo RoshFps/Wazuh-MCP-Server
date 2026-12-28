@@ -202,6 +202,7 @@ These refusals come from policy settings, not from faults.
 | `search_external_context` returns `"enabled": false` | `YDC_API_KEY` is not set | Set it, or hide the tool with `WAZUH_DISABLED_TOOLS` |
 | `lookup_threat_intel` is not in the tool list | `WAZUH_THREAT_INTEL` is not `true`, or `WAZUH_TOOLSETS` leaves out `threat_intel` | Set `WAZUH_THREAT_INTEL=true` and the provider keys |
 | `lookup_threat_intel` returns `not_sent` | The IP is private or reserved, the name is internal, or the URL carries credentials | Expected: these are never sent. Use `check_ioc_reputation` for what your own data says |
+| A tool answers `masked-…-… is not a token this server instance has issued` | Masking is on and the token came from before a restart or from another instance | Run the query that returned the token again, then reuse the new result. With several instances set the same `WAZUH_MASK_KEY` on each |
 | A provider shows `rate_limited` | The free-tier quota is spent (VirusTotal: 4 a minute, 500 a day) | Wait, raise `WAZUH_THREAT_INTEL_CACHE_HOURS`, or use a paid key |
 
 Active-response tools report `execution_status: "dispatched"`: Wazuh accepted the command for delivery. To confirm the effect on the agent, use the matching `wazuh_check_*` tool.

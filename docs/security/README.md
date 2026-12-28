@@ -266,6 +266,10 @@ Implemented in `security.py` and `server.py`:
 Keep `.env` out of version control and readable only by the service account (`chmod 600 .env`).
 If you use a secret manager, inject the values as environment variables at container start.
 
+### Masking internal identifiers
+
+Credential redaction is always on. Separately, `WAZUH_MASK_OUTPUT=internal` replaces internal IP addresses, host and agent names, user names and your own domains with stable tokens in every tool result, tool error and resource, so those values do not reach the model or the client's transcript. It is off by default and is a reduction, not a guarantee; what is and is not recognised is listed under [Masking internal identifiers](../configuration.md#masking-internal-identifiers).
+
 ## Audit logging
 
 Audit logging is always on. Each write-tool call produces two WARNING records on the

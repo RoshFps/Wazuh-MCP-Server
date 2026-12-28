@@ -43,6 +43,7 @@ from wazuh_mcp_server.fim_events import search_fim_events
 from wazuh_mcp_server.gcf_format import render_result
 from wazuh_mcp_server.index_schema import check_index_schema
 from wazuh_mcp_server.monitoring import ACTIVE_CONNECTIONS, setup_monitoring_middleware
+from wazuh_mcp_server.output_masking import Masker, UnknownToken
 from wazuh_mcp_server.process_inventory import GROUPS as PROCESS_GROUPS
 from wazuh_mcp_server.process_inventory import search_processes
 from wazuh_mcp_server.resilience import GracefulShutdown
@@ -1951,6 +1952,8 @@ async def handle_resources_read(params: Dict[str, Any], session: MCPSession) -> 
         raise RuntimeError("Failed to read resource") from e
 
     text = _sanitize_output_text(json.dumps(data, indent=2, default=str))
+    if output_masker is not None:
+        text = output_masker.mask_result("\n" + text).lstrip("\n")
     return {"contents": [{"uri": uri, "mimeType": "application/json", "text": text}]}
 
 
@@ -2203,6 +2206,9 @@ attack_chain_weights = load_attack_weights()
 
 # External threat-intel lookups (off unless WAZUH_THREAT_INTEL=true); bad settings stop startup here
 threat_intel = ThreatIntel.from_env()
+
+# Masking of the organisation's own identifiers in results (off unless WAZUH_MASK_OUTPUT=internal)
+output_masker = Masker.from_env()
 
 # Audit logger for destructive operations
 audit_logger = logging.getLogger("wazuh_mcp_server.audit")
@@ -4005,6 +4011,13 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
     def _refused(text: str) -> Dict[str, Any]:
         return {"content": [{"type": "text", "text": text}], "isError": True}
 
+    if output_masker is not None:
+        # A masked-* token from an earlier result stands for the real value in an argument
+        try:
+            arguments = output_masker.unmask(arguments)
+        except UnknownToken as e:
+            return _refused(str(e))
+
     if tool_name not in config.ENABLED_TOOLS:
         return _refused(f"Tool '{tool_name}' is disabled on this server (WAZUH_TOOLSETS / WAZUH_DISABLED_TOOLS).")
 
@@ -4062,6 +4075,9 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
 
     from wazuh_mcp_server.monitoring import record_tool_execution
 
+    def _mask_text(text: str) -> str:
+        return output_masker.mask_text(text) if output_masker is not None else text
+
     def _tool_result(text: str) -> dict:
         """Return MCP-compliant tool success response with isError field.
 
@@ -4069,19 +4085,21 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
         the manager-log tools used to return credentials from log lines verbatim. Results are
         also capped (1000 alerts with compact=false was a 5.5 MB single result)."""
         text = _sanitize_output_text(text)
+        if output_masker is not None:
+            text = output_masker.mask_result(text)
         # Anything the call recorded as missing or partial (failed shards, unreadable sections,
         # failed_items) is appended after the body. The notice is sized first so the cap can
         # never cut it off: a truncated result must still say that it is incomplete.
-        notice = _sanitize_output_text(completeness.notice())
+        notice = _mask_text(_sanitize_output_text(completeness.notice()))
         if len(text) + len(notice) > MAX_TOOL_RESPONSE_CHARS:
-            notice = _sanitize_output_text(completeness.notice(truncated_chars=MAX_TOOL_RESPONSE_CHARS))
+            notice = _mask_text(_sanitize_output_text(completeness.notice(truncated_chars=MAX_TOOL_RESPONSE_CHARS)))
             marker = "\n\n[Truncated]"
             text = text[: max(0, MAX_TOOL_RESPONSE_CHARS - len(marker) - len(notice))] + marker
         return {"content": [{"type": "text", "text": text + notice}], "isError": False}
 
     def _tool_error(text: str) -> dict:
         """Return MCP-compliant tool error response with isError field."""
-        return {"content": [{"type": "text", "text": text}], "isError": True}
+        return {"content": [{"type": "text", "text": _mask_text(text)}], "isError": True}
 
     _start_time = _time.time()
     _success = False
