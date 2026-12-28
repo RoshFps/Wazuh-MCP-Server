@@ -4,7 +4,7 @@
 
 No configuration changes are required: a 5.3.0 configuration starts unchanged.
 
-**More tools**, in the `agents`, `alerts`, `analysis` and `system` toolsets. All are read-only (`wazuh:read`) except `save_sigma_rule`; hide any of them with `WAZUH_DISABLED_TOOLS`.
+**More tools**, in the `agents`, `alerts`, `analysis` and `system` toolsets. All are read-only (`wazuh:read`) except `save_sigma_rule` and `export_wazuh_alerts`; hide any of them with `WAZUH_DISABLED_TOOLS`.
 
 | Tool | Needs |
 |------|-------|
@@ -14,6 +14,7 @@ No configuration changes are required: a 5.3.0 configuration starts unchanged.
 | `get_fim_events`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing`, `run_threat_hunt`, `draft_sigma_rule` | `WAZUH_INDEXER_HOST` |
 | `test_sigma_rule` | Nothing to validate and convert; `WAZUH_INDEXER_HOST` to check field names and run the rule |
 | `save_sigma_rule` | `WAZUH_SIGMA_STAGING_DIR` and the `wazuh:write` scope. Not listed otherwise |
+| `export_wazuh_alerts` | `WAZUH_EXPORT_DIR`, the `wazuh:write` scope and `WAZUH_INDEXER_HOST`. Not listed otherwise. The Indexer account needs scroll permission (`indices:data/read/scroll` and `indices:data/read/scroll/clear`), which the `read` action group includes |
 | `search_wazuh_rules` | Nothing new on 4.x; on 5.x, Indexer read access to `wazuh-threatintel-rules` (as `get_wazuh_rules_summary`) |
 | `search_wazuh_decoders` | 4.x: `decoders:read` for the Manager API user. 5.x: Indexer read access to `wazuh-threatintel-decoders` |
 
@@ -27,6 +28,7 @@ The catalogue grows from 61 to 75 tools (about 60 KB). If a small model struggle
 - `netapi` as a value in `WAZUH_THREAT_INTEL_PROVIDERS`. It needs no API key and is not used unless listed.
 - `threatfox`, `urlhaus`, `crowdsec` and `misp` as values in `WAZUH_THREAT_INTEL_PROVIDERS`, with `ABUSECH_AUTH_KEY`, `CROWDSEC_CTI_API_KEY`, and `MISP_URL`, `MISP_API_KEY`, `MISP_VERIFY_SSL`. None is used unless listed.
 - `WAZUH_SIGMA_STAGING_DIR`: an existing directory the server may write Sigma rule drafts to. Unset, `save_sigma_rule` is not listed.
+- `WAZUH_EXPORT_DIR`: an existing directory the server may write alert exports to. Unset, `export_wazuh_alerts` is not listed.
 - `WAZUH_MASK_OUTPUT=internal` with `WAZUH_MASK_DOMAINS`, `WAZUH_MASK_NETWORKS` and `WAZUH_MASK_KEY`: masks internal addresses, hosts, users and your domains in tool results. Off unless set.
 
 **Output.**

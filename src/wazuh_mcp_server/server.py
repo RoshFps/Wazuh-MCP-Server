@@ -29,7 +29,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from wazuh_mcp_server import __version__, alert_trends, completeness, sigma_rules, soc_prompts, threat_hunts
+from wazuh_mcp_server import (
+    __version__,
+    alert_export,
+    alert_trends,
+    completeness,
+    sigma_rules,
+    soc_prompts,
+    threat_hunts,
+)
 from wazuh_mcp_server.api.wazuh_client import WazuhClient
 from wazuh_mcp_server.api.wazuh_indexer import IndexerNotConfiguredError
 from wazuh_mcp_server.attack_chains import find_chains as find_attack_chains
@@ -2063,6 +2071,8 @@ WRITE_SCOPE_TOOLS = frozenset(
         "wazuh_host_allow",
         # Writes a file on this server (the staging directory only), nothing in Wazuh
         "save_sigma_rule",
+        # Writes a file of alerts on this server (the export directory only), nothing in Wazuh
+        "export_wazuh_alerts",
     }
 )
 
@@ -2213,6 +2223,8 @@ threat_intel = ThreatIntel.from_env()
 output_masker = Masker.from_env()
 # Where save_sigma_rule may write; unset, the tool is not listed. A bad path stops startup.
 sigma_staging = sigma_rules.staging_dir()
+# Where export_wazuh_alerts may write; unset, the tool is not listed. A bad path stops startup.
+alert_export_dir = alert_export.export_dir()
 
 # Audit logger for destructive operations
 audit_logger = logging.getLogger("wazuh_mcp_server.audit")
@@ -3252,6 +3264,41 @@ async def handle_tools_list(params: Dict[str, Any], session: MCPSession) -> Dict
                     "start": {"type": "string", "description": "Window start, ISO 8601 or date math (e.g. now-3d)"},
                     "end": {"type": "string", "description": "Window end (default now)"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10, "description": "Examples"},
+                },
+                "required": [],
+            },
+        },
+        {
+            "name": "export_wazuh_alerts",
+            "description": (
+                "Export every alert that matches a filter to a JSON Lines file in the server's export directory "
+                "(WAZUH_EXPORT_DIR), for evidence or another tool. The alerts are not returned: the result is "
+                "the file name, count, size and SHA-256. Up to 1,000,000 alerts, oldest first, exactly as "
+                "stored (not redacted). Use get_wazuh_alerts to read alerts, get_alerts_aggregated to count them"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "agent_id": {"type": "string", "description": "Only this agent"},
+                    "rule_id": {"type": "string", "description": "Only this rule"},
+                    "min_level": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Rule level or above"},
+                    "srcip": {"type": "string", "description": "Only this source IP"},
+                    "source": {
+                        "type": "string",
+                        "enum": ["alerts", "events"],
+                        "default": "alerts",
+                        "description": "events: Wazuh 5.x only, every stored event instead of rule matches",
+                    },
+                    "time_range": {
+                        "type": "string",
+                        "enum": ["1h", "6h", "12h", "24h", "7d", "30d"],
+                        "default": "24h",
+                        "description": "Window ending now. Ignored when start is given",
+                    },
+                    "start": {"type": "string", "description": "Window start, ISO 8601 or date math (e.g. now-3d)"},
+                    "end": {"type": "string", "description": "Window end (default now)"},
+                    "max_alerts": {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 100000},
+                    "compress": {"type": "boolean", "default": False, "description": "Write .jsonl.gz"},
                 },
                 "required": [],
             },
@@ -4780,6 +4827,44 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
                 )
             _success = True
             return _tool_result(f"Threat Hunt:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name == "export_wazuh_alerts":
+            if alert_export_dir is None:
+                raise ToolValidationError(
+                    "export", "exporting is off on this server", "An operator sets WAZUH_EXPORT_DIR to allow it"
+                )
+            selection = _alert_selection(arguments)
+            source = arguments.get("source") or "alerts"
+            if source not in alert_export.SOURCES:
+                raise ToolValidationError("source", f"invalid value '{source}'", "Use alerts or events")
+            compress = arguments.get("compress", False)
+            if not isinstance(compress, bool):
+                raise ToolValidationError("compress", "must be true or false")
+            max_alerts = validate_limit(
+                arguments.get("max_alerts"),
+                min_val=1,
+                max_val=alert_export.MAX_ALERTS,
+                default=alert_export.DEFAULT_MAX_ALERTS,
+                param_name="max_alerts",
+            )
+            start, end = _alert_window(arguments)
+            if getattr(wazuh_client, "_indexer_client", None) is None:
+                raise IndexerNotConfiguredError()
+            try:
+                result = await alert_export.export_alerts(
+                    wazuh_client,
+                    alert_export_dir,
+                    start,
+                    end,
+                    source=source,
+                    max_alerts=max_alerts,
+                    compress=compress,
+                    **selection,
+                )
+            except alert_export.ExportBusy as e:
+                return _refused(str(e))
+            _success = True
+            return _tool_result(f"Alert Export:\n{json.dumps(result, indent=2, default=str)}")
 
         elif tool_name == "draft_sigma_rule":
             rule_id = validate_rule_id(arguments.get("rule_id"))

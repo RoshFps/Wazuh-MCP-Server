@@ -288,8 +288,8 @@ class TestConfirmAdvertisedInSchemas:
 
         tools = (await handle_tools_list({}, _session()))["tools"]
         by_name = {t["name"]: t for t in tools}
-        # save_sigma_rule is listed only with WAZUH_SIGMA_STAGING_DIR set (covered in test_sigma_rules)
-        for name in WRITE_SCOPE_TOOLS - {"save_sigma_rule"}:
+        # The two file-writing tools are listed only when their directory is set (covered in their own tests)
+        for name in WRITE_SCOPE_TOOLS - {"save_sigma_rule", "export_wazuh_alerts"}:
             assert by_name[name]["inputSchema"]["properties"]["confirm"]["type"] == "boolean", name
             assert "confirm" not in by_name[name]["inputSchema"].get("required", []), name
         read_tool = next(t for t in tools if t["name"] not in WRITE_SCOPE_TOOLS)

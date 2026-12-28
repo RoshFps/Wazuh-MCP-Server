@@ -75,8 +75,12 @@ def filters(
     rule_id: Optional[str] = None,
     min_level: Optional[int] = None,
     srcip: Optional[str] = None,
+    counting: bool = True,
 ) -> List[Dict[str, Any]]:
-    """The filters every analysis here accepts, without the time range."""
+    """The filters every analysis here accepts, without the time range.
+
+    `counting` is False for callers that list or export records instead of counting them.
+    """
     s = SCHEMA[major]
     out: List[Dict[str, Any]] = []
     if agent_id:
@@ -90,7 +94,7 @@ def filters(
             out.append({"range": {s["level"]: {"gte": min_level}}})
     if srcip:
         out.append({"term": {s["srcip"]: srcip}})
-    if _leaves_out_ar(major, rule_id):
+    if counting and _leaves_out_ar(major, rule_id):
         out.append({"bool": {"must_not": [{"term": {"rule.groups": AR_ALERT_GROUP}}]}})
     return out
 

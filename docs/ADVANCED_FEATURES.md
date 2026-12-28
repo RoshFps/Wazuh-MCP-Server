@@ -135,7 +135,7 @@ WAZUH_DISABLED_TOOLS=wazuh_restart,wazuh_active_response
 
 ### Scopes
 
-Tools require `wazuh:read` (61 tools, 62 with threat intel on) or `wazuh:write` (14 tools, 15 with `WAZUH_SIGMA_STAGING_DIR` set). Write tools are omitted from `tools/list` for tokens without `wazuh:write`, and refused if called. Every write-tool call that passes the scope, confirmation and argument checks is logged to the `wazuh_mcp_server.audit` logger with the principal, session and arguments.
+Tools require `wazuh:read` (61 tools, 62 with threat intel on) or `wazuh:write` (14 tools, 15 with `WAZUH_SIGMA_STAGING_DIR` set). `export_wazuh_alerts` is one more write tool when `WAZUH_EXPORT_DIR` is set. Write tools are omitted from `tools/list` for tokens without `wazuh:write`, and refused if called. Every write-tool call that passes the scope, confirmation and argument checks is logged to the `wazuh_mcp_server.audit` logger with the principal, session and arguments.
 
 ### Active-response guard-rails
 

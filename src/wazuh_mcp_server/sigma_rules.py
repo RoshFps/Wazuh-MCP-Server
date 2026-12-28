@@ -31,7 +31,7 @@ import yaml
 from wazuh_mcp_server.alert_trends import SCHEMA
 from wazuh_mcp_server.api import wcs
 from wazuh_mcp_server.api.wazuh_indexer import ALERTS_INDEX
-from wazuh_mcp_server.config import ConfigurationError
+from wazuh_mcp_server.config import env_directory
 
 logger = logging.getLogger(__name__)
 audit_logger = logging.getLogger("wazuh_mcp_server.audit")
@@ -913,17 +913,7 @@ async def draft_rule(
 
 def staging_dir(env: Optional[Dict[str, str]] = None) -> Optional[str]:
     """WAZUH_SIGMA_STAGING_DIR as a checked absolute path, or None when unset."""
-    raw = ((os.environ if env is None else env).get("WAZUH_SIGMA_STAGING_DIR") or "").strip()
-    if not raw:
-        return None
-    if not os.path.isabs(raw):
-        raise ConfigurationError("WAZUH_SIGMA_STAGING_DIR must be an absolute path")
-    path = os.path.realpath(raw)
-    if not os.path.isdir(path):
-        raise ConfigurationError(f"WAZUH_SIGMA_STAGING_DIR: {raw} is not an existing directory")
-    if not os.access(path, os.W_OK | os.X_OK):
-        raise ConfigurationError(f"WAZUH_SIGMA_STAGING_DIR: {raw} is not writable by this server")
-    return path
+    return env_directory("WAZUH_SIGMA_STAGING_DIR", env)
 
 
 def _slug(title: str) -> str:

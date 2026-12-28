@@ -601,6 +601,51 @@ class WazuhIndexerClient:
         except (httpx.ConnectError, httpx.TimeoutException):
             raise
 
+    async def scroll_pages(self, index: str, body: Dict[str, Any], page_size: int = 1000, keep_alive: str = "2m"):
+        """Every hit of a search, one response at a time (the scroll API), for exports.
+
+        An async generator: the caller may stop early, and the scroll is released either way.
+        Not behind the circuit breaker, because it is one long deliberate read, not a tool query.
+        """
+        await self._ensure_initialized()
+        headers = {"Content-Type": "application/json"}
+        scroll_id = None
+        try:
+            response = await self.client.post(
+                f"{self.base_url}/{self._qualified(index)}/_search",
+                params={"scroll": keep_alive},
+                json={**body, "size": page_size},
+                headers=headers,
+            )
+            while True:
+                if response.status_code >= 400:
+                    logger.error(f"Indexer scroll failed: {response.status_code} - {response.text[:500]}")
+                    raise ValueError(f"Indexer query failed: {response.status_code}")
+                try:
+                    data = response.json()
+                except (json.JSONDecodeError, ValueError):
+                    raise ValueError(f"Invalid JSON response from Wazuh Indexer: {index}")
+                scroll_id = data.get("_scroll_id") or scroll_id
+                self._note_partial(index, data)
+                if not (data.get("hits") or {}).get("hits"):
+                    return
+                yield data
+                if not scroll_id:
+                    return
+                response = await self.client.post(
+                    f"{self.base_url}/_search/scroll",
+                    json={"scroll": keep_alive, "scroll_id": scroll_id},
+                    headers=headers,
+                )
+        finally:
+            if scroll_id:
+                try:
+                    await self.client.request(
+                        "DELETE", f"{self.base_url}/_search/scroll", json={"scroll_id": scroll_id}, headers=headers
+                    )
+                except Exception as e:  # the scroll expires by itself after keep_alive
+                    logger.debug(f"Could not release scroll: {e}")
+
     async def aggregate_alerts(
         self,
         timestamp_start: str = "now-24h",

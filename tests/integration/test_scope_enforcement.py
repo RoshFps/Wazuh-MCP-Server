@@ -57,8 +57,9 @@ class TestReadTokenDeniedWriteTools:
         result = await handle_tools_call({"name": tool, "arguments": {}}, session)
         # A tool execution error (visible to the model), and nothing reached Wazuh
         assert result["isError"] is True
-        # save_sigma_rule is off until WAZUH_SIGMA_STAGING_DIR is set; then it too needs wazuh:write
-        expected = "is disabled on this server" if tool == "save_sigma_rule" else "Insufficient permissions"
+        # The file-writing tools are off until their directory is set; then they too need wazuh:write
+        unlisted = tool in ("save_sigma_rule", "export_wazuh_alerts")
+        expected = "is disabled on this server" if unlisted else "Insufficient permissions"
         assert expected in result["content"][0]["text"]
         assert _stub_cluster.calls == []
 

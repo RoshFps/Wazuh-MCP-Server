@@ -12,6 +12,7 @@ On 5.x the findings are returned in the 4.x shape shown below. A 5.x rule has a 
 | [`analyze_alert_patterns`](#analyze_alert_patterns) | Rules firing at or above a frequency threshold |
 | [`search_security_events`](#search_security_events) | Free-text search plus structured filters |
 | [`get_fim_events`](#get_fim_events) | File integrity monitoring events: what changed, where, and who changed it |
+| [`export_wazuh_alerts`](#export_wazuh_alerts) | Every matching alert to a JSON Lines file on the server (`wazuh:write`, opt-in) |
 
 Conventions shared by all tools (argument formats, errors, compact mode, truncation, GCF) are described in the [tool reference overview](README.md).
 
@@ -21,7 +22,7 @@ On Wazuh 4.x the Manager raises an alert of its own each time an active response
 
 So the tools that count leave these alerts out and say so in an `excluded` field: `get_wazuh_alert_summary`, `get_alerts_aggregated` (which also gives the number left out), `analyze_alert_patterns`, and in [security analysis](security-analysis.md) `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing`, `run_threat_hunt`, `analyze_security_threat`, `check_ioc_reputation`, `get_top_security_threats` and `generate_security_report`.
 
-The tools that list records still return them: `get_wazuh_alerts`, `search_security_events` and `get_entity_timeline`, where "blocked at 10:01" belongs in the sequence. So do the `wazuh_check_*` tools, which read them to confirm a response ran. `get_alert_trends`, `get_alert_geo_distribution` and `detect_beaconing` count them when you ask for one of those rules by `rule_id`.
+The tools that list records still return them: `get_wazuh_alerts`, `search_security_events`, `export_wazuh_alerts` and `get_entity_timeline`, where "blocked at 10:01" belongs in the sequence. So do the `wazuh_check_*` tools, which read them to confirm a response ran. `get_alert_trends`, `get_alert_geo_distribution` and `detect_beaconing` count them when you ask for one of those rules by `rule_id`.
 
 Wazuh 5.x does not raise these alerts. Its active responses are records in `wazuh-active-responses`, read by the response tools.
 
@@ -405,3 +406,76 @@ File integrity monitoring (FIM) events: files and Windows registry keys that wer
 - A registry event has the key in `path` and, for a value, its name in `value_name`.
 - Wazuh 5.x events hold the values after a change, so they have no `before`, and no `rule`: the event is recorded whether or not a rule matched it. On 5.x, `top_paths` and `paths_changed` count file paths only.
 - No match means no monitored path changed. FIM only watches the directories configured in each agent's `<syscheck>` section, so it says nothing about files outside them.
+
+---
+
+## export_wazuh_alerts
+
+Writes every alert that matches a filter to a JSON Lines file in the server's export directory. The alerts do not come back in the result, so the size of an export is not limited by a model's context: the result is the file name, the count, the size and a SHA-256. Use it to hand evidence to another team or load a window of alerts into another tool. To read alerts, use [`get_wazuh_alerts`](#get_wazuh_alerts); to count them, [`get_alerts_aggregated`](#get_alerts_aggregated).
+
+- **Scope:** `wazuh:write`. With `WAZUH_REQUIRE_ACTION_CONFIRMATION` on it also needs `confirm: true`, like the other write tools
+- **Listed only when** `WAZUH_EXPORT_DIR` is set (see [configuration](../configuration.md#tool-exposure-and-output))
+- **Data source:** Indexer, by the scroll API. 4.x: `wazuh-alerts-*`. 5.x: `wazuh-findings-v5*`, or `wazuh-events-v5*` with `source: "events"`. The Indexer account needs `indices:data/read/scroll` and `indices:data/read/scroll/clear`, which the `read` action group includes
+- **Annotations:** `readOnlyHint: false`, `destructiveHint: false`. It changes nothing in Wazuh
+
+### Parameters
+
+| Name | Type | Required | Constraints |
+|------|------|----------|-------------|
+| `agent_id` | string | no | Only this agent |
+| `rule_id` | string | no | Only this rule |
+| `min_level` | integer | no | 1 to 16: rule level or above (on 5.x, the matching severities) |
+| `srcip` | string | no | Only this source IP |
+| `source` | string | no | `alerts` (default) or `events`. `events` is Wazuh 5.x only and takes no `rule_id` or `min_level` |
+| `time_range` | string | no | `1h`, `6h`, `12h`, `24h` (default), `7d`, `30d`. Ignored when `start` is given |
+| `start`, `end` | string | no | ISO 8601 or date math. `end` defaults to now |
+| `max_alerts` | integer | no | 1 to 1,000,000. Default 100,000 |
+| `compress` | boolean | no | Write `.jsonl.gz` |
+
+There is no parameter for the path or the file name. The server names the file `wazuh-<source>-<UTC time>-<random>.jsonl`.
+
+### The file
+
+- One line per alert, oldest first: `{"_index": ..., "_id": ..., "_source": {...}}`, the document exactly as the Indexer stores it.
+- **Not redacted and not masked.** The usual output redaction and `WAZUH_MASK_OUTPUT` apply to what a model reads, and a model does not read this file. Treat the directory like the index.
+- Written under a `.partial` name and renamed when finished. A failed export leaves no file. An existing file is never overwritten, and the server never deletes an export: retention is yours.
+- Created with mode `0640`.
+- Active-response alerts are included on 4.x. An export is a record, not a count.
+
+### Limits
+
+An export stops at the first of: `max_alerts`, 2 GiB of JSON, 5 minutes, or less than 256 MiB free in the directory. The file that was written is kept, and the result has `complete: false`, `stopped_because`, and `next` with the timestamp to continue from. One export runs at a time in a server process; a second call is refused until the first finishes.
+
+### Example
+
+```json
+{ "name": "export_wazuh_alerts", "arguments": { "agent_id": "001", "min_level": 10, "time_range": "7d", "compress": true } }
+```
+
+```json
+{
+  "data": {
+    "file": "wazuh-alerts-20261228T173458Z-fe624ba7.jsonl.gz",
+    "directory": "/var/lib/wazuh-mcp/exports",
+    "searched": "wazuh-alerts-*",
+    "window": { "start": "now-7d", "end": "now" },
+    "filters": { "agent_id": "001", "min_level": 10 },
+    "matching": 1500,
+    "written": 1500,
+    "complete": true,
+    "format": "JSON Lines, gzip",
+    "bytes": 22358,
+    "sha256": "5f0c...",
+    "first": "2026-12-21T17:35:01.000+0000",
+    "last": "2026-12-28T17:33:40.000+0000",
+    "note": "One line per alert: {\"_index\", \"_id\", \"_source\"} exactly as stored. Not redacted or masked: handle the file like the index itself."
+  }
+}
+```
+
+### Notes
+
+- Nothing matching writes no file: `file` is `null` and `written` is 0.
+- To continue a stopped export, call again with `start` set to the `last` value. The alert at that timestamp is written again, so drop duplicates by `_id`.
+- Each export is written to the audit log with the file name, the count and the window.
+- The MCP client cannot download the file. Someone with access to the server's directory collects it.
