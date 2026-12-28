@@ -195,8 +195,8 @@ On Wazuh 5.x the server calls these instead (`tools/check_wazuh_api.py` checks t
 | `PUT /agents/{agent_id}/restart` | `agent:restart` | `wazuh_restart` on an agent |
 | `PUT /cluster/restart` | `cluster:read`, `cluster:restart` | `wazuh_restart` with `target=manager`, limited to this node with `nodes_list` |
 
-`wazuh_client.py` also contains helpers for `GET /decoders`, `/lists`
-and `/agents/{agent_id}/stats/{component}`; no tool calls them.
+`wazuh_client.py` also contains helpers for `GET /lists` and
+`/agents/{agent_id}/stats/{component}`; no tool calls them.
 
 ### Deprecated endpoints
 

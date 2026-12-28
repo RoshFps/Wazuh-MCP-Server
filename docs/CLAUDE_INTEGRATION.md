@@ -160,7 +160,7 @@ The server refuses to start with a Google issuer and no `OAUTH_IDP_ALLOWED_DOMAI
 
 ## Write tools and confirmation
 
-Keys or identity-provider groups that grant `wazuh:write` expose the 14 active-response tools. With `ENVIRONMENT=production` (the `compose.yml` default) the confirmation gate is on: a write-tool call without `confirm: true` is refused with a message asking for human approval, and Claude has to call the tool again with `confirm: true`. Approve that second call only after checking the target. Fleet-wide blocks (`WAZUH_ALLOW_FLEET_AR`) and actions against the Manager (`WAZUH_ALLOW_MANAGER_AR`) stay refused unless the operator enables them. See [Active response](api/active-response.md#safety-controls).
+Keys or identity-provider groups that grant `wazuh:write` expose the 14 active-response tools, and `save_sigma_rule` and `export_wazuh_alerts` when their directories are configured. With `ENVIRONMENT=production` (the `compose.yml` default) the confirmation gate is on: a write-tool call without `confirm: true` is refused with a message asking for human approval, and Claude has to call the tool again with `confirm: true`. Approve that second call only after checking the target. Fleet-wide blocks (`WAZUH_ALLOW_FLEET_AR`) and actions against the Manager (`WAZUH_ALLOW_MANAGER_AR`) stay refused unless the operator enables them. See [Active response](api/active-response.md#safety-controls).
 
 ## Other authentication modes
 

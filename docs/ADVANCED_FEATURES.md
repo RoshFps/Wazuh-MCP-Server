@@ -118,14 +118,14 @@ Compact results are serialized without indentation. Pass `"compact": false` for 
 
 | Toolset | Tools |
 |---------|------:|
-| `alerts` | 5 |
-| `agents` | 7 |
+| `alerts` | 6, plus `export_wazuh_alerts` when `WAZUH_EXPORT_DIR` is set |
+| `agents` | 12 |
 | `vulnerabilities` | 5 |
-| `analysis` | 7 |
+| `analysis` | 13, plus `save_sigma_rule` when `WAZUH_SIGMA_STAGING_DIR` is set |
 | `web_search` | 1 (`search_external_context`; sends the query to You.com) |
 | `threat_intel` | 1 (`lookup_threat_intel`; sends the indicator to the configured threat-intel services, listed only when `WAZUH_THREAT_INTEL=true`) |
 | `compliance` | 6 |
-| `system` | 10, plus `list_wazuh_clusters` in multi-cluster mode |
+| `system` | 13, plus `list_wazuh_clusters` in multi-cluster mode |
 | `response` | 19 (14 write tools and 5 read-only verification tools) |
 
 ```bash
@@ -159,9 +159,10 @@ Every tool carries MCP tool annotations derived from its scope:
 
 | Tools | Annotations |
 |-------|-------------|
-| Read tools | `readOnlyHint: true`, `openWorldHint: false` (`true` for `search_external_context`) |
+| Read tools | `readOnlyHint: true`, `openWorldHint: false` (`true` for `search_external_context` and `lookup_threat_intel`) |
 | Write tools | `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`, `openWorldHint: false` |
 | Reversal tools (`wazuh_unisolate_host`, `wazuh_enable_user`, `wazuh_restore_file`, `wazuh_firewall_allow`, `wazuh_host_allow`) | As write tools, but `destructiveHint: false` |
+| File-writing tools (`save_sigma_rule` and `export_wazuh_alerts`) | As write tools, but `destructiveHint: false`: they add a file on the server and change nothing in Wazuh |
 
 Annotations are hints for clients deciding when to ask for approval. Authorization is enforced by scope on the server.
 
@@ -199,7 +200,7 @@ The server is dual-era:
 |---------|---------|
 | Transport | Streamable HTTP on `/mcp` (POST, GET for SSE, DELETE). `/sse` returns `410`. |
 | Responses | POST requests are answered with JSON. GET with `Accept: text/event-stream` opens an SSE stream; GET without it returns `405`. |
-| Tools | 61; +1 with `WAZUH_THREAT_INTEL=true`, +1 in multi-cluster mode |
+| Tools | 75 (61 for a read-only token); +1 each with `WAZUH_THREAT_INTEL=true`, `WAZUH_SIGMA_STAGING_DIR`, `WAZUH_EXPORT_DIR` and multi-cluster mode |
 | Prompts | 10: `alert_triage`, `incident_response`, `brute_force_investigation`, `ioc_investigation`, `shift_handover`, `security_investigation`, `threat_hunt`, `compliance_audit`, `vulnerability_assessment`, `iso27001_assessment` ([prompts](api/prompts.md)) |
 | Resources | 7 resources (including `wazuh://guide/analysis-rules`) and 3 resource templates; no subscriptions |
 | Completions | `completion/complete` |

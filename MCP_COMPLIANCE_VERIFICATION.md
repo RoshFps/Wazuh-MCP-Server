@@ -10,7 +10,7 @@ requests to the ASGI app in-process (the `modern_body`/`modern_headers` helpers 
 `ALLOWED_ORIGINS=https://claude.ai`). Responses quoted below are from that run, with the
 `correlation_id` values shortened. The protocol, scope-enforcement, OAuth and OpenID Connect
 suites (`test_mcp_protocol.py`, `test_scope_enforcement.py`, `test_oauth*.py`,
-`test_oidc_identity_provider.py`; 116 tests) pass.
+`test_oidc_identity_provider.py`; 118 tests) pass.
 
 Not covered here: interoperability with specific MCP clients, and behavior behind a reverse
 proxy.
@@ -117,7 +117,7 @@ in-flight calls are not interrupted).
 
 | List | Count |
 |---|---|
-| Tools | 61 with a write-scoped token (47 read, 14 write); 47 with a read-only token. `WAZUH_THREAT_INTEL=true` adds `lookup_threat_intel` (read); a clusters file adds `list_wazuh_clusters`. `WAZUH_TOOLSETS`/`WAZUH_DISABLED_TOOLS` reduce the list. |
+| Tools | 75 with a write-scoped token (61 read, 14 write); 61 with a read-only token. `WAZUH_THREAT_INTEL=true` adds `lookup_threat_intel` (read); `WAZUH_SIGMA_STAGING_DIR` adds `save_sigma_rule` and `WAZUH_EXPORT_DIR` adds `export_wazuh_alerts` (both write); a clusters file adds `list_wazuh_clusters`. `WAZUH_TOOLSETS`/`WAZUH_DISABLED_TOOLS` reduce the list. |
 | Prompts | 10 |
 | Resources | 7 (`wazuh://manager/info`, `wazuh://agents/summary`, `wazuh://alerts/recent`, `wazuh://cluster/status`, `wazuh://rules/summary`, `wazuh://vulnerabilities/critical`, `wazuh://guide/analysis-rules` as `text/markdown`) |
 | Resource templates | 3 (`wazuh://agents/{agent_id}/info`, `.../alerts`, `.../vulnerabilities`) |
@@ -125,9 +125,9 @@ in-flight calls are not interrupted).
 ### Tools
 
 - Every tool has `annotations`. Write tools: `readOnlyHint: false`,
-  `destructiveHint: true` (false for the five reversal tools: `wazuh_unisolate_host`, `wazuh_enable_user`, `wazuh_restore_file`, `wazuh_firewall_allow`, `wazuh_host_allow`), `idempotentHint: false`,
+  `destructiveHint: true` (false for the five reversal tools: `wazuh_unisolate_host`, `wazuh_enable_user`, `wazuh_restore_file`, `wazuh_firewall_allow`, `wazuh_host_allow`, and for the two file-writing tools `save_sigma_rule` and `export_wazuh_alerts`), `idempotentHint: false`,
   `openWorldHint: false`. Read tools: `readOnlyHint: true`, `openWorldHint` true only for
-  `search_external_context`.
+  `search_external_context` and `lookup_threat_intel`.
 - Every `inputSchema` has `additionalProperties: false`; undeclared arguments are refused.
 - Write tools declare a boolean `confirm` argument to every token with `wazuh:write`. While
   `WAZUH_REQUIRE_ACTION_CONFIRMATION` is on (the default with `ENVIRONMENT=production`) they refuse
@@ -136,7 +136,7 @@ in-flight calls are not interrupted).
   tool failures such as a guard-rail refusal are tool results with `isError: true`, for example:
 
   ```
-  {"content":[{"type":"text","text":"Unknown argument(s) for 'get_wazuh_agents': bogus. Valid arguments: agent_id, limit, status."}],"isError":true}
+  {"content":[{"type":"text","text":"Unknown argument(s) for 'get_wazuh_agents': bogus. Valid arguments: agent_id, group, limit, name, offset, os_platform, select, status."}],"isError":true}
   ```
 
 ### Pagination

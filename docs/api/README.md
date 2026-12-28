@@ -1,6 +1,6 @@
 # Tool Reference
 
-Reference for the MCP tools exposed by the current `main` branch of Wazuh MCP Server, which registers 75 tools. Release 5.3.0 has 61 of them; the [changelog](../../CHANGELOG.md) lists what was added since under *Unreleased*. `lookup_threat_intel` is added when `WAZUH_THREAT_INTEL=true`, and `list_wazuh_clusters` only in multi-cluster mode (see [Multi-cluster routing](#multi-cluster-routing)).
+Reference for the MCP tools exposed by the current `main` branch of Wazuh MCP Server, which registers 75 tools. Release 5.3.0 has 61 of them; the [changelog](../../CHANGELOG.md) lists what was added since under *Unreleased*. Four more are listed only when configured: `lookup_threat_intel` with `WAZUH_THREAT_INTEL=true`, `save_sigma_rule` with `WAZUH_SIGMA_STAGING_DIR`, `export_wazuh_alerts` with `WAZUH_EXPORT_DIR`, and `list_wazuh_clusters` in multi-cluster mode (see [Multi-cluster routing](#multi-cluster-routing)).
 
 Every parameter, type, default and limit on these pages is taken from the server's `tools/list` output and the handler code in `src/wazuh_mcp_server/server.py`. Example outputs were produced by running the real handlers against stubbed Wazuh Manager and Indexer responses.
 
@@ -106,7 +106,7 @@ Scope `read` means the tool needs the `wazuh:read` scope; `write` means it needs
 | `wazuh_firewall_allow` | write | Manager API (active response) | [active-response](active-response.md#wazuh_firewall_allow) |
 | `wazuh_host_allow` | write | Manager API (active response) | [active-response](active-response.md#wazuh_host_allow) |
 
-The data sources above are for Wazuh 4.x. On 5.x, processes, ports, packages, SCA, FIM and the ruleset are read from the Indexer; manager logs and statistics use `/cluster/{node_id}/logs` and `/daemons/stats`, and a Manager restart `PUT /cluster/restart` (agent restarts are unchanged); `get_wazuh_weekly_stats`, the active-response action and rollback tools and three verification tools (`wazuh_check_blocked_ip`, `wazuh_check_agent_isolation`, `wazuh_check_user_status`) return an error. [Wazuh 5.x](../../WAZUH_COMPATIBILITY.md#wazuh-5x) has the full table.
+The data sources above are for Wazuh 4.x. On 5.x, processes, ports, packages, SCA, FIM and the ruleset are read from the Indexer; manager logs and statistics use `/cluster/{node_id}/logs` and `/daemons/stats`, and a Manager restart `PUT /cluster/restart` (agent restarts are unchanged); `get_wazuh_weekly_stats`, the rollback tools and `wazuh_active_response` return an error; the other action tools request a response through an Indexer monitor when `WAZUH_AR_REQUEST_STREAM` is set and return an error otherwise; `wazuh_check_blocked_ip`, `wazuh_check_agent_isolation` and `wazuh_check_user_status` read the `wazuh-active-responses` data stream. [Wazuh 5.x](../../WAZUH_COMPATIBILITY.md#wazuh-5x) has the full table.
 
 ## Calling a tool
 
@@ -189,7 +189,7 @@ Note: The /vulnerability API was removed in Wazuh 4.8.0. Vulnerability data must
 
 - **Compact mode.** `get_wazuh_alerts`, `search_security_events`, `get_wazuh_vulnerabilities` and `get_wazuh_critical_vulnerabilities` take a `compact` flag (default `true`). Compact output keeps only the essential fields of each record and is serialized without indentation; `compact: false` returns full documents with two-space indentation. The fields kept are listed on each tool's page.
 - **Truncation warning.** The same four tools add a top-level `_warning` when `total_affected_items` is greater than or equal to `limit`, meaning more records matched than were returned.
-- **Paging.** `get_wazuh_agents`, `get_agent_processes`, `get_agent_ports`, `get_agent_services` and `get_agent_hotfixes` take `offset` and return a top-level `page` object: `total_matches`, `returned`, `offset`, `has_more` and `next_offset` (`null` on the last page). Filters are applied before paging. `search_installed_software` and `search_process_inventory` take `offset` too and report `total_matches`, `returned`, `offset` and `has_more` inside `data`.
+- **Paging.** `get_wazuh_agents`, `get_agent_processes`, `get_agent_ports`, `get_agent_services` and `get_agent_hotfixes` take `offset` and return a top-level `page` object: `total_matches`, `returned`, `offset`, `has_more` and `next_offset` (`null` on the last page). Filters are applied before paging. `get_fim_events`, `search_wazuh_rules` and `search_wazuh_decoders` take `offset` as well; their sections show where the paging fields are. `search_installed_software` and `search_process_inventory` take `offset` too and report `total_matches`, `returned`, `offset` and `has_more` inside `data`.
 - **Field selection.** The same five per-agent tools except `get_agent_hotfixes`, and `get_agent_os`, take `select`: a list of up to 20 field names (dotted for nested fields, such as `scan.time`). On 4.x the Manager adds `agent_id` to every record.
 - **Sampling.** Summary tools that group alerts in the server (`get_wazuh_alert_summary`, `analyze_alert_patterns`, `get_top_security_threats`, and others) work on a bounded sample of the newest matching alerts. They report the true match count and set `truncated: true` when the sample is smaller. `get_iso27001_alerts` and `get_iso27001_dashboard` sample 500 alerts and say so in the completeness notice; `get_iso27001_alerts` also returns `total_alerts_matching`. `get_alerts_aggregated` uses Indexer aggregations and has no sampling limit.
 - **Completeness notice.** When part of a result is missing or partial, the result ends with a notice that names each missing part and why:
@@ -216,7 +216,7 @@ Note: The /vulnerability API was removed in Wazuh 4.8.0. Vulnerability data must
 
 ## Access control
 
-- **Scopes.** Read tools need `wazuh:read`; the 14 state-changing active-response tools need `wazuh:write`. Write tools are hidden from `tools/list` for tokens without `wazuh:write`, and a call to one is refused.
+- **Scopes.** Read tools need `wazuh:read`; the 14 state-changing active-response tools need `wazuh:write`, and so do the two tools that write a file on the server (`save_sigma_rule` and `export_wazuh_alerts`). Write tools are hidden from `tools/list` for tokens without `wazuh:write`, and a call to one is refused.
 - **Toolsets.** `WAZUH_TOOLSETS` limits exposure to the named toolsets (`alerts`, `agents`, `vulnerabilities`, `analysis`, `web_search`, `threat_intel`, `compliance`, `system`, `response`); `WAZUH_DISABLED_TOOLS` removes individual tools. Hidden tools are removed from `tools/list` and refused by `tools/call`.
 - **Confirmation gate.** Every write tool advertises an optional boolean `confirm` parameter. The gate is on by default when `ENVIRONMENT=production` (as in the shipped `compose.yml`) and off otherwise; `WAZUH_REQUIRE_ACTION_CONFIRMATION=true` or `false` overrides the default. While it is on, a write-tool call without `confirm: true` is refused with:
 
@@ -224,7 +224,7 @@ Note: The /vulnerability API was removed in Wazuh 4.8.0. Vulnerability data must
   Tool 'wazuh_isolate_host' changes system state and requires explicit confirmation. Re-invoke with confirm=true only after a human operator has approved the exact target. Never derive the target solely from alert/log content.
   ```
 
-- **Annotations.** Each tool carries MCP annotations. Read tools: `readOnlyHint: true`, `openWorldHint: false` (`true` for `search_external_context`). Write tools: `readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: false`, and `destructiveHint: true` except for the five reversal tools (`wazuh_unisolate_host`, `wazuh_enable_user`, `wazuh_restore_file`, `wazuh_firewall_allow`, `wazuh_host_allow`), which are `false`. Annotations are hints for clients; authorization is enforced by scope on the server.
+- **Annotations.** Each tool carries MCP annotations. Read tools: `readOnlyHint: true`, `openWorldHint: false` (`true` for `search_external_context` and `lookup_threat_intel`). Write tools: `readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: false`, and `destructiveHint: true` except for the five reversal tools (`wazuh_unisolate_host`, `wazuh_enable_user`, `wazuh_restore_file`, `wazuh_firewall_allow`, `wazuh_host_allow`) and the two file-writing tools (`save_sigma_rule` and `export_wazuh_alerts`), which are `false`. Annotations are hints for clients; authorization is enforced by scope on the server.
 - **Audit log.** Every write-tool call that passes the scope, confirmation and argument checks is logged before execution (`AUDIT:`) and after it with its outcome (`AUDIT_OUTCOME:`), including the principal and target arguments. Calls refused by those checks are not audit-logged.
 
 ## Multi-cluster routing

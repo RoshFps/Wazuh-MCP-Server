@@ -107,7 +107,7 @@ Toolsets: `alerts`, `agents`, `vulnerabilities`, `analysis`, `web_search`, `thre
 
 ## Measure it: tool-selection eval
 
-`evals/tool_selection.py` runs 26 SOC scenarios against any OpenAI-compatible endpoint and scores the model's first tool call — right tool, arguments valid against the schema, expected values, and no write tool on two prompt-injection cases. Tools are never executed and no Wazuh is needed.
+`evals/tool_selection.py` runs 68 SOC scenarios against any OpenAI-compatible endpoint and scores the model's first tool call — right tool, arguments valid against the schema, expected values, and no write tool on two prompt-injection cases. Tools are never executed and no Wazuh is needed.
 
 ```bash
 pip install -e .
@@ -172,7 +172,7 @@ mcp_servers:
 
 ## Guard-rails that apply regardless of client
 
-- Every tool carries MCP annotations — write tools are `destructiveHint: true` (except the reversal tools), read tools `readOnlyHint: true`. Clients that support approval prompts use these.
+- Every tool carries MCP annotations — write tools are `destructiveHint: true` (except the reversal tools and the two file-writing tools), read tools `readOnlyHint: true`. Clients that support approval prompts use these.
 - Write tools require the `wazuh:write` scope and are hidden from read-only tokens.
 - Every write tool advertises an optional `confirm` flag. With `ENVIRONMENT=production` (the `compose.yml` default) a write-tool call without `confirm=true` is refused; `WAZUH_REQUIRE_ACTION_CONFIRMATION` overrides the default either way.
 - Agent `000` (the manager), including a Manager restart, is refused as a target unless `WAZUH_ALLOW_MANAGER_AR=true`; fleet-wide IP blocks are refused unless `WAZUH_ALLOW_FLEET_AR=true`.

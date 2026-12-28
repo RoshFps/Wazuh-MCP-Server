@@ -73,6 +73,11 @@ Wazuh-MCP-Server/
 │   ├── resilience.py       # Circuit breakers, retries, graceful shutdown
 │   ├── monitoring.py       # Prometheus metrics, structured logging
 │   ├── gcf_format.py       # Optional GCF response encoding
+│   ├── output_masking.py   # Optional masking of internal identifiers in tool output
+│   ├── completeness.py     # Completeness notices for partial results
+│   ├── <feature>.py        # One module per tool family: fim_events, alert_trends, alert_export, entity_timeline,
+│   │                       # attack_chains, threat_hunts, sigma_rules, ruleset, threat_intel, vuln_intel,
+│   │                       # vuln_pipeline, software_inventory, process_inventory, index_schema, soc_prompts
 │   └── api/                # Wazuh Manager and Indexer clients
 ├── tests/integration/      # Test suite (protocol, auth, OAuth, tools, active response, resilience)
 ├── evals/                  # Tool-selection eval for models (tool_selection.py, scenarios.json)
@@ -173,7 +178,7 @@ A tool must be registered in several places. `tests/integration/test_toolsets.py
 1. Define the tool (name, description, `inputSchema` with `additionalProperties: false`) in `handle_tools_list` in `server.py`, and add its dispatch branch in the tool-call handler.
 2. Add it to exactly one toolset in `toolsets.py`.
 3. Add it to `READ_SCOPE_TOOLS` or `WRITE_SCOPE_TOOLS` in `server.py`. A tool in neither set is treated as write (fail closed).
-4. For a write tool that undoes a containment action, add it to `REVERSAL_TOOLS` in `toolsets.py` so it is not annotated as destructive.
+4. For a write tool that undoes a containment action, add it to `REVERSAL_TOOLS` in `toolsets.py` so it is not annotated as destructive. A write tool that only adds a file on the server goes in `ADDITIVE_TOOLS` for the same reason.
 5. Validate every argument with the helpers in `security.py`.
 6. Update the tool tables in `README.md`, the relevant page under `docs/api/`, and the tool count wherever it appears.
 7. If models should be able to pick it, consider adding a scenario to `evals/scenarios.json`.

@@ -159,8 +159,8 @@ On Wazuh 5.x:
 |---------|---------------|
 | Tools call `/syscollector`, `/sca` or `/manager/*` and get HTTP 404 | The server treated the Manager as 4.x: `WAZUH_API_VERSION=4` (or `api_version` in `clusters.json`), or `GET /` failed at startup. Remove the setting or set it to `5`; a failed check is retried after 60 seconds |
 | "Indexer not configured" from process, port, package, SCA or rules tools | 5.0 moved that data to the Indexer. Set `WAZUH_INDEXER_HOST` and the Indexer credentials |
-| Indexer HTTP 403 | The Indexer account cannot read `wazuh-findings-v5*`, `wazuh-events-v5*`, `wazuh-states-*` or `wazuh-threatintel-rules`. `/ready` also needs `cluster:monitor/health` |
-| Active-response tools return "Wazuh 5.0 removed PUT /active-response" | Expected. Configure responses as Indexer monitors in the Wazuh dashboard |
+| Indexer HTTP 403 | The Indexer account cannot read `wazuh-findings-v5*`, `wazuh-events-v5*`, `wazuh-states-*`, `wazuh-threatintel-rules`, `wazuh-threatintel-decoders` or `wazuh-active-responses*`. `/ready` also needs `cluster:monitor/health` |
+| Active-response tools return "Wazuh 5.0 removed PUT /active-response" | Expected until it is set up. Create the Active Response monitors in the Wazuh dashboard and set `WAZUH_AR_REQUEST_STREAM` ([Active response on Wazuh 5.x](configuration.md#active-response-on-wazuh-5x)). The rollback tools and `wazuh_active_response` always return an error on 5.x |
 | No alerts from before the upgrade | Migrated 4.x alerts are in `wazuh-legacy-4x-alerts-*`, which the tools do not search |
 
 
@@ -211,7 +211,7 @@ Active-response tools report `execution_status: "dispatched"`: Wazuh accepted th
 
 - **The client cannot reach the server.** The MCP endpoint is `/mcp` (`/` also works; `/sse` returns 410), and the server itself speaks plain HTTP only. A client that requires HTTPS or runs outside your network needs a TLS-terminating reverse proxy in front of it. See [Claude Integration](CLAUDE_INTEGRATION.md) for client-specific setup.
 - **The connector gets a 403 `Origin not allowed`.** Add the client's origin to `ALLOWED_ORIGINS`. Matching is exact.
-- **Tools list is shorter than expected.** `tools/list` returns only what the token's scopes allow (47 read tools and 14 write tools) and what `WAZUH_TOOLSETS` / `WAZUH_DISABLED_TOOLS` leave enabled. `lookup_threat_intel` is listed only when `WAZUH_THREAT_INTEL=true`.
+- **Tools list is shorter than expected.** `tools/list` returns only what the token's scopes allow (61 read tools and 14 write tools) and what `WAZUH_TOOLSETS` / `WAZUH_DISABLED_TOOLS` leave enabled. `lookup_threat_intel` is listed only when `WAZUH_THREAT_INTEL=true`, `save_sigma_rule` only with `WAZUH_SIGMA_STAGING_DIR`, and `export_wazuh_alerts` only with `WAZUH_EXPORT_DIR`.
 
 ## Collecting information for a bug report
 
