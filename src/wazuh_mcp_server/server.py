@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from wazuh_mcp_server import __version__, alert_trends, completeness, soc_prompts, threat_hunts
+from wazuh_mcp_server import __version__, alert_trends, completeness, sigma_rules, soc_prompts, threat_hunts
 from wazuh_mcp_server.api.wazuh_client import WazuhClient
 from wazuh_mcp_server.api.wazuh_indexer import IndexerNotConfiguredError
 from wazuh_mcp_server.attack_chains import find_chains as find_attack_chains
@@ -2061,6 +2061,8 @@ WRITE_SCOPE_TOOLS = frozenset(
         "wazuh_restore_file",
         "wazuh_firewall_allow",
         "wazuh_host_allow",
+        # Writes a file on this server (the staging directory only), nothing in Wazuh
+        "save_sigma_rule",
     }
 )
 
@@ -2209,6 +2211,8 @@ threat_intel = ThreatIntel.from_env()
 
 # Masking of the organisation's own identifiers in results (off unless WAZUH_MASK_OUTPUT=internal)
 output_masker = Masker.from_env()
+# Where save_sigma_rule may write; unset, the tool is not listed. A bad path stops startup.
+sigma_staging = sigma_rules.staging_dir()
 
 # Audit logger for destructive operations
 audit_logger = logging.getLogger("wazuh_mcp_server.audit")
@@ -2248,6 +2252,8 @@ READ_SCOPE_TOOLS = frozenset(
         "get_alert_geo_distribution",
         "detect_beaconing",
         "run_threat_hunt",
+        "draft_sigma_rule",
+        "test_sigma_rule",
         "check_ioc_reputation",
         "search_external_context",
         "lookup_threat_intel",
@@ -3248,6 +3254,98 @@ async def handle_tools_list(params: Dict[str, Any], session: MCPSession) -> Dict
                     "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10, "description": "Examples"},
                 },
                 "required": [],
+            },
+        },
+        {
+            "name": "draft_sigma_rule",
+            "description": (
+                "Draft a Sigma detection rule from the alerts one Wazuh rule produced: the selection holds the "
+                "field values those alerts had in common, and the result lists the constant and varying fields "
+                "so the draft can be refined. A draft only: nothing is installed or saved. Check it with "
+                "test_sigma_rule. Requires WAZUH_INDEXER_HOST"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "rule_id": {"type": "string", "description": "The Wazuh rule whose alerts are the pattern"},
+                    "agent_id": {"type": "string", "description": "Only this agent's alerts"},
+                    "fields": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "maxItems": 20,
+                        "description": "Build the selection from exactly these fields (default: the constant ones)",
+                    },
+                    "time_range": {
+                        "type": "string",
+                        "enum": ["1h", "6h", "12h", "24h", "7d", "30d"],
+                        "default": "24h",
+                        "description": "Window ending now. Ignored when start is given",
+                    },
+                    "start": {"type": "string", "description": "Window start, ISO 8601 or date math (e.g. now-3d)"},
+                    "end": {"type": "string", "description": "Window end (default now)"},
+                },
+                "required": ["rule_id"],
+            },
+        },
+        {
+            "name": "test_sigma_rule",
+            "description": (
+                "Check a Sigma rule (YAML): validate it, convert its detection to an Indexer query for this "
+                "Wazuh version, name fields that do not exist in the index, and run it over a time window to "
+                "show how many alerts it would have matched, on which agents, with examples. Field names are "
+                "index fields (4.x: data.srcip, syscheck.path; 5.x: source.ip, process.command_line). Supports "
+                "modifiers " + ", ".join(sigma_rules.MODIFIERS) + " and and/or/not/'1 of x*' conditions; "
+                "correlations are rejected. Can return a disabled Alerting monitor definition. Read-only"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "rule": {"type": "string", "description": "The Sigma rule as YAML text"},
+                    "run": {"type": "boolean", "default": True, "description": "false: validate and convert only"},
+                    "source": {
+                        "type": "string",
+                        "enum": ["alerts", "events"],
+                        "default": "alerts",
+                        "description": "events: Wazuh 5.x only, every stored event instead of rule matches",
+                    },
+                    "time_range": {
+                        "type": "string",
+                        "enum": ["1h", "6h", "12h", "24h", "7d", "30d"],
+                        "default": "24h",
+                        "description": "Window ending now. Ignored when start is given",
+                    },
+                    "start": {"type": "string", "description": "Window start, ISO 8601 or date math (e.g. now-3d)"},
+                    "end": {"type": "string", "description": "Window end (default now)"},
+                    "limit": {"type": "integer", "minimum": 0, "maximum": 10, "default": 3, "description": "Examples"},
+                    "monitor_interval_minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440,
+                        "description": "Also return an Alerting monitor definition that runs this often",
+                    },
+                },
+                "required": ["rule"],
+            },
+        },
+        {
+            "name": "save_sigma_rule",
+            "description": (
+                "Save a valid Sigma rule as a file in the server's staging directory (WAZUH_SIGMA_STAGING_DIR) "
+                "for an operator to review. Writes there only: nothing is installed in Wazuh, and an existing "
+                "file is never overwritten. Test the rule with test_sigma_rule first"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "rule": {"type": "string", "description": "The Sigma rule as YAML text, with a UUID id"},
+                    "monitor_interval_minutes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1440,
+                        "description": "Also save an Alerting monitor definition (disabled, no actions)",
+                    },
+                },
+                "required": ["rule"],
             },
         },
         {
@@ -4682,6 +4780,61 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
                 )
             _success = True
             return _tool_result(f"Threat Hunt:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name == "draft_sigma_rule":
+            rule_id = validate_rule_id(arguments.get("rule_id"))
+            if not rule_id:
+                raise ToolValidationError("rule_id", "is required", "Pass the ID of the rule whose alerts to use")
+            agent_id = validate_agent_id(arguments.get("agent_id"))
+            fields = arguments.get("fields")
+            if fields is not None:
+                valid = isinstance(fields, list) and 0 < len(fields) <= 20
+                if not valid or not all(isinstance(f, str) and sigma_rules._FIELD.fullmatch(f) for f in fields):
+                    raise ToolValidationError("fields", "must be a list of 1 to 20 field names", "e.g. data.srcuser")
+            start, end = _alert_window(arguments)
+            if getattr(wazuh_client, "_indexer_client", None) is None:
+                raise IndexerNotConfiguredError()
+            result = await sigma_rules.draft_rule(wazuh_client, rule_id, start, end, agent_id=agent_id, fields=fields)
+            _success = True
+            return _tool_result(f"Sigma Rule Draft:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name in ("test_sigma_rule", "save_sigma_rule"):
+            source = arguments.get("source") or "alerts"
+            if source not in sigma_rules.SOURCES:
+                raise ToolValidationError("source", f"invalid value '{source}'", "Use alerts or events")
+            minutes = arguments.get("monitor_interval_minutes")
+            if minutes is not None:
+                minutes = validate_limit(minutes, min_val=1, max_val=1440, param_name="monitor_interval_minutes")
+            run = arguments.get("run", True)
+            if not isinstance(run, bool):
+                raise ToolValidationError("run", "must be true or false")
+            limit = validate_limit(arguments.get("limit"), min_val=0, max_val=10, default=3)
+            start, end = _alert_window(arguments)
+            saving = tool_name == "save_sigma_rule"
+            if saving and sigma_staging is None:
+                raise ToolValidationError(
+                    "rule", "saving is off on this server", "An operator sets WAZUH_SIGMA_STAGING_DIR to allow it"
+                )
+            try:
+                result = await sigma_rules.check_rule(
+                    wazuh_client,
+                    arguments.get("rule"),
+                    start=None if saving or not run else start,
+                    end=end,
+                    source=source,
+                    limit=limit,
+                    monitor_minutes=minutes,
+                )
+                if saving:
+                    if not result["data"]["valid"]:
+                        problems = "; ".join(result["data"].get("errors") or [])
+                        raise sigma_rules.SigmaError(f"the rule is not valid, so it was not saved: {problems}")
+                    result = sigma_rules.save_rule(sigma_staging, arguments["rule"], result["data"].get("monitor"))
+            except sigma_rules.SigmaError as e:
+                raise ToolValidationError("rule", str(e), "Correct the rule and call again")
+            _success = True
+            title = "Sigma Rule Saved" if saving else "Sigma Rule Check"
+            return _tool_result(f"{title}:\n{json.dumps(result, indent=2, default=str)}")
 
         elif tool_name == "analyze_security_threat":
             indicator_type = validate_indicator_type(arguments.get("indicator_type"))

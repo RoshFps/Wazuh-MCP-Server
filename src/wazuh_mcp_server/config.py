@@ -522,6 +522,9 @@ class ServerConfig:
         if not env_bool("WAZUH_THREAT_INTEL", False):
             # The only tool that sends indicators to third parties stays unlisted until switched on
             enabled_tools = enabled_tools - {"lookup_threat_intel"}
+        if not os.getenv("WAZUH_SIGMA_STAGING_DIR", "").strip():
+            # Nowhere to write to: the one tool that writes a file on this server stays unlisted
+            enabled_tools = enabled_tools - {"save_sigma_rule"}
 
         config = cls(
             MCP_HOST=os.getenv("MCP_HOST", "127.0.0.1"),

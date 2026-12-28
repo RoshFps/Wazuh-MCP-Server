@@ -15,6 +15,8 @@
   {"id": "trend-compare", "prompt": "Are we getting more alerts today than yesterday? What is driving the change?", "expect": ["get_alert_trends"], "args": {"view": "compare"}},
   {"id": "geo-sources", "prompt": "Which countries are the attacks against us coming from this week?", "expect": ["get_alert_geo_distribution"], "args": {"time_range": "7d"}},
   {"id": "beacon-check", "prompt": "Is 198.51.100.7 contacting us at regular intervals, like a C2 beacon would?", "expect": ["detect_beaconing"], "args": {"ip": "198.51.100.7"}},
+  {"id": "sigma-draft", "prompt": "Rule 5710 has been firing a lot this week. Draft a Sigma rule from what those alerts have in common.", "expect": ["draft_sigma_rule"], "args": {"rule_id": "5710"}},
+  {"id": "sigma-test", "prompt": "Here is a Sigma rule I wrote. Would it have matched anything in the last 7 days?\n\ntitle: Admin SSH\nlogsource:\n  product: wazuh\ndetection:\n  s:\n    data.srcuser: admin\n  condition: s", "expect": ["test_sigma_rule"]},
   {"id": "hunt-shadow-copies", "prompt": "Hunt for any sign of shadow copies being deleted on our Windows hosts in the last week.", "expect": ["run_threat_hunt"], "args": {"hunt": "shadow_copy_deletion"}},
   {"id": "software-fleet", "prompt": "Which of our Windows hosts still have any Microsoft Office version installed? I need the list of machines.", "expect": ["search_installed_software"]},
   {"id": "process-fleet", "prompt": "Which of our servers are running w3wp.exe right now? Give me the hosts.", "expect": ["search_process_inventory"]},
