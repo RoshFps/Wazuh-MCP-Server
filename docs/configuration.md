@@ -102,7 +102,7 @@ What differs from HTTP:
 - **Where the credentials are.** In the environment the client gives the process, usually a configuration file on a workstation. Use a least-privilege Wazuh account ([security](security/README.md#least-privilege-wazuh-accounts)).
 - **Output.** stdout carries MCP messages only, one JSON object per line. Logs go to stderr. Anything a library prints to stdout is redirected to stderr.
 - **Protocol.** MCP 2026-07-28 requests are served with no handshake; a client of an earlier revision sends `initialize` first, on the same stream. Batches are refused. Requests run concurrently, at most 16 at a time, and `notifications/cancelled` stops one. A line longer than 4 MiB is discarded with an error.
-- **Shutdown.** The server exits when stdin closes, after letting requests in flight finish for up to 30 seconds, and immediately on `SIGTERM` or `SIGINT`.
+- **Shutdown.** The server exits when stdin closes, after letting requests in flight finish for up to 30 seconds, and immediately on `SIGTERM` or `SIGINT`. Both end with status 0. A client that has stopped reading its answers does not keep the process alive.
 - **No operational endpoints.** There is no `/health`, `/ready` or `/metrics`.
 
 A quick check from a shell, with the Wazuh settings exported:
@@ -297,6 +297,8 @@ What is masked:
 Once a host or user name has been seen under one of those keys, it is masked wherever else it appears in later results: in raw log lines, in summaries keyed by name, in error messages.
 
 Not masked: public addresses outside `WAZUH_MASK_NETWORKS`, domains you did not list, loopback addresses, agent IDs, rule text, file paths, process and package names, and built-in accounts such as `root`, `SYSTEM` and `Administrator`. Names shorter than three characters, numeric IDs and Windows SIDs are left alone.
+
+User names come from fields such as `srcuser`, which on a failed login hold whatever the remote party typed. So that a guessed name cannot rewrite results, a user name is left as it is when it is also a field name of a result or a common word (`test`, `data`, `server`, `mail` and about 150 like them), and user names are never replaced in the field names of a result. A known host name directly followed by a domain you did not list (`web01.lan`) is not masked: list the domain in `WAZUH_MASK_DOMAINS`. Masking also applies with `RESPONSE_FORMAT=gcf`.
 
 How it behaves:
 

@@ -788,3 +788,39 @@ class TestExposure:
         assert saved["readOnlyHint"] is False and saved["destructiveHint"] is False
         assert tool_annotations("test_sigma_rule", mcp_server.WRITE_SCOPE_TOOLS)["readOnlyHint"] is True
         assert tool_annotations("wazuh_block_ip", mcp_server.WRITE_SCOPE_TOOLS)["destructiveHint"] is True
+
+
+class TestConditionCannotBeMadeExpensive:
+    def test_a_pattern_with_many_stars_is_matched_in_linear_time(self):
+        import time
+
+        name = "a" * 60
+        started = time.perf_counter()
+        with pytest.raises(sr.SigmaError, match="matches no selection"):
+            sr.to_query(_rule({name: {"data.x": "1"}, "condition": "1 of " + "a*" * 30 + "b"}), 4)
+        assert time.perf_counter() - started < 1
+
+    @pytest.mark.parametrize(
+        "pattern,name,expected",
+        [
+            ("sel_*", "sel_a", True),
+            ("*", "anything", True),
+            ("*_a", "sel_a", True),
+            ("s*_*a", "sel_a", True),
+            ("sel_a", "sel_a", True),
+            ("sel_*", "filter_a", False),
+            ("sel_a*b", "sel_a", False),
+            ("", "x", False),
+            ("a**", "a", True),
+        ],
+    )
+    def test_glob(self, pattern, name, expected):
+        assert sr._glob(pattern, name) is expected
+
+    def test_naming_a_big_selection_many_times_is_refused(self):
+        big = {"data.x": [f"v{i}" for i in range(250)]}
+        with pytest.raises(sr.SigmaError, match="expands to more than 600 clauses"):
+            sr.to_query(_rule({"s": big, "condition": " or ".join(["s"] * 3500)}), 4)
+        with pytest.raises(sr.SigmaError, match="expands to more than 600 clauses"):
+            sr.to_query(_rule({"s": big, "condition": ["s", "s", "s"]}), 4)
+        sr.to_query(_rule({"s": big, "condition": "s and not s"}), 4)  # twice is fine

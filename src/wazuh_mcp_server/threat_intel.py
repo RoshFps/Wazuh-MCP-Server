@@ -25,11 +25,12 @@ import base64
 import ipaddress
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 import httpx
 
@@ -111,6 +112,22 @@ LIST_MAX = 8
 VERDICT_ORDER = ("malicious", "suspicious", "no_detections")
 
 
+_NUMERIC_LABEL = re.compile(r"0x[0-9a-f]*|[0-9]+")
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def _embedded_ipv4(ip) -> List[ipaddress.IPv4Address]:
+    """The IPv4 addresses an IPv6 address stands for: mapped, NAT64, 6to4 and Teredo forms."""
+    if ip.version != 6:
+        return []
+    found = [ip.ipv4_mapped, ip.sixtofour]
+    if ip.teredo:
+        found.extend(ip.teredo)
+    if ip in _NAT64:
+        found.append(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+    return [a for a in found if a is not None]
+
+
 @dataclass
 class ThreatIntel:
     enabled: bool = False
@@ -179,14 +196,23 @@ class ThreatIntel:
         return any(host == s or host.endswith("." + s) for s in self.internal_suffixes)
 
     def _host_refusal(self, host: str) -> Optional[str]:
+        # The host as a client would resolve it: percent-decoded, without the root dot or brackets.
+        # "10.0.0.1." and "%31%30.0.0.1" are 10.0.0.1 to a browser and must be to this check.
+        host = unquote(host).strip().strip("[]").rstrip(".").lower()
         try:
-            ip = ipaddress.ip_address(host.strip("[]"))
+            ip = ipaddress.ip_address(host)
         except ValueError:
+            labels = host.split(".")
+            if _NUMERIC_LABEL.fullmatch(labels[-1]):
+                # No public name ends in a number. What is left are the address spellings that
+                # ipaddress rejects and resolvers accept: 127.1, 0x0a.0.0.1, 010.0.0.1, 167772161.
+                return f"{host} is an address in a non-standard form"
             if self._internal_name(host):
                 return f"{host} is a single-label or internal name"
             return None
-        if not ip.is_global:
-            return f"{ip} is not a public address (private, loopback, link-local or reserved)"
+        for candidate in (ip, *_embedded_ipv4(ip)):
+            if not candidate.is_global:
+                return f"{candidate} is not a public address (private, loopback, link-local or reserved)"
         return None
 
     def prepare(self, indicator_type: str, indicator: str) -> Tuple[Optional[str], Optional[str]]:

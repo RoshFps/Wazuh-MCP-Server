@@ -16,9 +16,14 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Any
+from typing import Any, Callable, Optional
 
 logger = logging.getLogger(__name__)
+
+
+# Set by the server when output masking is on. GCF text has no field names next to its values,
+# so names can only be found, and masked, while the result is still a structure.
+before_encoding: Optional[Callable[[Any], Any]] = None
 
 
 def gcf_enabled() -> bool:
@@ -46,7 +51,7 @@ def render_result(label: str, result: Any, *, compact: bool) -> str:
         try:
             from gcf import encode_generic
 
-            return f"{label}:\n{encode_generic(result)}"
+            return f"{label}:\n{encode_generic(before_encoding(result) if before_encoding else result)}"
         except ImportError:
             logger.warning(
                 "RESPONSE_FORMAT=gcf but gcf-python is not installed "

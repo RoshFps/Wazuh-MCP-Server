@@ -19,6 +19,7 @@ import asyncio
 import json
 import logging
 import os
+import queue as queue_module
 import signal
 import sys
 import threading
@@ -33,6 +34,7 @@ PRINCIPAL = "stdio"
 MAX_LINE_BYTES = 4 * 1024 * 1024
 MAX_IN_FLIGHT = 16
 EOF_GRACE_SECONDS = 30.0
+WRITE_GRACE_SECONDS = 5.0
 
 # What the reader thread hands over besides lines
 _EOF = object()
@@ -257,20 +259,48 @@ async def serve(stdin: BinaryIO, stdout: BinaryIO, scopes: List[str]) -> None:
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
     stop = asyncio.Event()
-    write_lock = asyncio.Lock()
+    # One thread owns stdout and writes whole lines in the order they were queued. A request
+    # that is cancelled while its answer is being written cannot let a second writer in, which
+    # a lock held around a write in a worker thread would: cancelling releases the lock while
+    # the thread is still writing.
+    outbox: "queue_module.Queue" = queue_module.Queue()
+    unwritten: set = set()
 
-    def _write_all(data: bytes) -> None:
-        stdout.write(data)
-        stdout.flush()
+    def _settle(done: "asyncio.Future") -> None:
+        if not done.done():
+            done.set_result(None)
+
+    def _signal(callback: Callable[..., Any], *args: Any) -> None:
+        try:
+            loop.call_soon_threadsafe(callback, *args)
+        except RuntimeError:  # the loop is closed; the process is exiting
+            pass
+
+    def _writer() -> None:
+        broken = False
+        while True:
+            item = outbox.get()
+            if item is None:
+                return
+            data, done = item
+            if not broken:
+                try:
+                    stdout.write(data)
+                    stdout.flush()
+                except (BrokenPipeError, ValueError, OSError):
+                    # The client stopped reading: nothing more can be delivered
+                    broken = True
+                    _signal(stop.set)
+            _signal(_settle, done)
 
     async def write(payload: Dict[str, Any]) -> None:
-        data = encode(payload)
-        async with write_lock:
-            try:
-                await asyncio.to_thread(_write_all, data)
-            except (BrokenPipeError, ValueError, OSError):
-                # The client stopped reading: nothing more can be delivered
-                stop.set()
+        done = loop.create_future()
+        unwritten.add(done)
+        done.add_done_callback(unwritten.discard)
+        outbox.put((encode(payload), done))
+        # Wait for the line to be written, so answers are not produced faster than the client
+        # reads them. Cancelling the caller abandons the wait, not the write.
+        await asyncio.shield(done)
 
     def put(item: Any) -> None:
         try:
@@ -279,6 +309,7 @@ async def serve(stdin: BinaryIO, stdout: BinaryIO, scopes: List[str]) -> None:
             pass
 
     threading.Thread(target=read_lines, args=(stdin, put), name="stdio-reader", daemon=True).start()
+    threading.Thread(target=_writer, name="stdio-writer", daemon=True).start()
     handled = []
     for signum in (signal.SIGTERM, signal.SIGINT):
         try:
@@ -309,6 +340,10 @@ async def serve(stdin: BinaryIO, stdout: BinaryIO, scopes: List[str]) -> None:
             loop.remove_signal_handler(signum)
         # On end of input, answer what was asked; on a signal, stop now
         await server.drain(0 if stop.is_set() else EOF_GRACE_SECONDS)
+        # Let answers already produced reach the client, but not wait on one that is not reading
+        if unwritten and not stop.is_set():
+            await asyncio.wait(set(unwritten), timeout=WRITE_GRACE_SECONDS)
+        outbox.put(None)
 
 
 def claim_stdout() -> BinaryIO:
@@ -351,3 +386,19 @@ def main() -> int:
         print(f"wazuh-mcp-server: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
     return 0
+
+
+def exit_process(code: int) -> None:
+    """End the process now, after main() has closed everything it opened.
+
+    The reader thread is still blocked in a read on stdin when the server stops on a signal,
+    and the writer may be blocked on a client that is not reading. Normal interpreter shutdown
+    then either aborts ("could not acquire lock for <stdin> at interpreter shutdown") or waits
+    for ever, so a clean stop would look like a crash or a hang.
+    """
+    logging.shutdown()
+    try:
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+    os._exit(code)  # nosec B606 - deliberate: see the docstring

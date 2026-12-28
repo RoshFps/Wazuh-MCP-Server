@@ -32,7 +32,7 @@ import os
 import re
 import secrets
 from collections import OrderedDict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from wazuh_mcp_server.config import ConfigurationError
 
@@ -101,8 +101,26 @@ BUILTIN_NAMES = frozenset(
     )
 )
 
-_IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.]|\.\d)")
+# Not followed by more of a name or number (1.2.3.4.5, 10.0.0.5.example); a full stop that ends a sentence is fine
+_IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\w)")
 _IPV6 = re.compile(r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])")
+MAX_LOCAL_PART = 64
+_LOCAL_PART = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._%+-")
+# Words that turn up as user names in password-guessing lists and as ordinary words in every
+# result. Masking one hides nothing about the site and rewrites rule descriptions and log lines.
+COMMON_WORDS = frozenset(
+    """access account action active agent alert alerts apache app application audit auth authentication
+    backup bin block blocked change check client cloud command config connection console critical cron
+    data database date db debug default demo deploy description dev device disabled docker domain
+    enabled error event events failed failure false file firewall ftp full git group guest high home
+    host http https id info information install internal invalid ip level linux local log login logs
+    low mail manager master medium message monitor mysql name network new nginx node null office
+    operator oracle password path pi port postgres process prod production public query remote
+    report result root rule rules scan security server service session shell source ssh sshd staff
+    status student success sudo support sys system target temp test tester testing time timestamp
+    tmp token tomcat true ubuntu unknown update upload user username users value web webmaster
+    windows www""".split()
+)
 _SID = re.compile(r"(?i)S-1-\d+(?:-\d+)*")
 _DOMAIN = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 
@@ -128,11 +146,16 @@ class Masker:
         self._domain_pattern: Optional[re.Pattern] = None
         if self._domains:
             names = "|".join(re.escape(d) for d in self._domains)
-            self._domain_pattern = re.compile(
-                rf"(?i)(?<![\w@.-])([a-z0-9._%+-]+@)?((?:[a-z0-9-]+\.)*(?:{names}))(?![\w-]|\.[a-z0-9])"
-            )
+            # The local part of an e-mail address is found by looking back from the match, not by
+            # an optional prefix in the pattern: that prefix was retried from every position of a
+            # long run of %41%41... and took seconds on one URL-encoded log line.
+            self._domain_pattern = re.compile(rf"(?i)(?<![\w.-])((?:[a-z0-9-]+\.)*(?:{names}))(?![\w-]|\.[a-z0-9])")
         self._known: "OrderedDict[str, str]" = OrderedDict()  # casefolded name -> kind
         self._known_pattern: Optional[re.Pattern] = None
+        self._known_changed = False
+        # Field names seen in results. A user name is whatever a remote party typed at a login
+        # prompt; one that is also a field name or a common word must not be replaced everywhere.
+        self._vocabulary: Set[str] = set()
         self._originals: "OrderedDict[str, str]" = OrderedDict()  # token -> value
 
     @classmethod
@@ -164,7 +187,9 @@ class Masker:
     def _token(self, kind: str, value: str) -> str:
         digest = hmac.new(self._key, f"{kind}:{value.casefold()}".encode(), hashlib.sha256).hexdigest()[:10]
         token = f"masked-{kind}-{digest}"
-        self._originals[token] = value
+        # The first spelling seen is the one given back: Web01 must not become web01 because a
+        # log line wrote it that way later, or a case-sensitive filter on the name stops matching
+        self._originals.setdefault(token, value)
         self._originals.move_to_end(token)
         while len(self._originals) > MAX_KNOWN * 4:
             self._originals.popitem(last=False)
@@ -182,7 +207,9 @@ class Masker:
     @staticmethod
     def _maskable(name: str) -> bool:
         name = name.strip()
-        if len(name) < MIN_NAME or name.casefold() in BUILTIN_NAMES or TOKEN.fullmatch(name):
+        if len(name) < MIN_NAME or name.casefold() in BUILTIN_NAMES or name.casefold() in COMMON_WORDS:
+            return False
+        if TOKEN.fullmatch(name):
             return False
         if _SID.fullmatch(name):  # a Windows security identifier is an id, not a name
             return False
@@ -204,16 +231,25 @@ class Masker:
         if added:
             while len(self._known) > MAX_KNOWN:
                 self._known.popitem(last=False)
+            self._known_changed = True  # compiled once per result, not once per name
+
+    def _names(self) -> Optional["re.Pattern"]:
+        if self._known_changed:
+            self._known_changed = False
             names = sorted(self._known, key=len, reverse=True)
+            # A name may follow a backslash (CORP\alice, C:\Users\alice) but not be part of a longer word
             self._known_pattern = re.compile(
-                r"(?i)(?<![\w.@\\-])(" + "|".join(re.escape(n) for n in names) + r")(?![\w-]|\.\w)"
+                r"(?i)(?<![\w.@-])(" + "|".join(re.escape(n) for n in names) + r")(?![\w-]|\.\w)"
             )
+        return self._known_pattern
 
     def _collect(self, node: Any, parent: str = "") -> None:
         if isinstance(node, dict):
             if isinstance(node.get("name"), str) and _is_agent_record(node):
                 self._learn(node["name"], "host")
             for key, value in node.items():
+                if isinstance(key, str) and len(self._vocabulary) < MAX_KNOWN:
+                    self._vocabulary.add(key.casefold())
                 if isinstance(value, str):
                     if key in USER_KEYS or (key == "name" and parent in USER_PARENTS):
                         self._learn(value, "user")
@@ -227,8 +263,11 @@ class Masker:
 
     # ------------------------------------------------------------ masking
 
-    def mask_text(self, text: str) -> str:
-        """Mask internal addresses, owned domains and known names inside one string."""
+    def mask_text(self, text: str, key: bool = False) -> str:
+        """Mask internal addresses, owned domains and known names inside one string.
+
+        In a key of a result (key=True) host names are masked, since results are grouped by
+        agent, but user names are not: see _masked."""
         if not text:
             return text
 
@@ -240,26 +279,61 @@ class Masker:
         if ":" in text:
             text = _IPV6.sub(address, text)
         if self._domain_pattern is not None:
+            text = self._mask_domains(text)
+        pattern = self._names()
+        if pattern is not None:
 
-            def owned(match: "re.Match") -> str:
-                if match.group(1):
-                    return self._token("email", match.group(0))
-                host = match.group(2)
-                return self._token("domain" if host.lower() in self._domains else "host", host)
+            def known(match: "re.Match") -> str:
+                found = match.group(1)
+                kind = self._known[found.casefold()]
+                if kind == "user" and (key or found.casefold() in self._vocabulary):
+                    return found
+                return self._token(kind, found)
 
-            text = self._domain_pattern.sub(owned, text)
-        if self._known_pattern is not None:
-            text = self._known_pattern.sub(lambda m: self._token(self._known[m.group(1).casefold()], m.group(1)), text)
+            text = pattern.sub(known, text)
         return text
+
+    def _mask_domains(self, text: str) -> str:
+        out: List[str] = []
+        last = 0
+        for match in self._domain_pattern.finditer(text):  # type: ignore[union-attr]
+            start, host = match.start(), match.group(1)
+            if start > last and text[start - 1] == "@":
+                # An e-mail address: take the local part too, back to the previous match at most
+                begin = start - 1
+                floor = max(last, start - 1 - MAX_LOCAL_PART)
+                while begin > floor and text[begin - 1] in _LOCAL_PART:
+                    begin -= 1
+                if begin < start - 1:
+                    out.append(text[last:begin])
+                    out.append(self._token("email", text[begin : match.end()]))
+                    last = match.end()
+                    continue
+            out.append(text[last:start])
+            out.append(self._token("domain" if host.lower() in self._domains else "host", host))
+            last = match.end()
+        out.append(text[last:])
+        return "".join(out)
 
     def _masked(self, node: Any) -> Any:
         if isinstance(node, str):
             return self.mask_text(node)
         if isinstance(node, dict):
-            return {(self.mask_text(k) if isinstance(k, str) else k): self._masked(v) for k, v in node.items()}
+            # A key is a field name, or an address or host a result is grouped by. Addresses,
+            # owned domains and host names are masked in it. User names are not: they are whatever
+            # a remote party typed at a login prompt, and an attempt as user "data" or "rule"
+            # would rename the fields of every later result.
+            return {
+                (self.mask_text(k, key=True) if isinstance(k, str) else k): self._masked(v) for k, v in node.items()
+            }
         if isinstance(node, list):
             return [self._masked(item) for item in node]
         return node
+
+    def mask_data(self, data: Any) -> Any:
+        """Mask a result that is still a structure, for encodings other than JSON."""
+        self._collect(data)
+        return self._masked(data)
 
     def mask_result(self, text: str) -> str:
         """Mask a tool result: a title line followed by JSON, or any other text."""
@@ -270,8 +344,7 @@ class Masker:
             data = None
         if data is None:
             return self.mask_text(text)
-        self._collect(data)
-        return f"{self.mask_text(title)}\n{json.dumps(self._masked(data), indent=2, default=str)}"
+        return f"{self.mask_text(title)}\n{json.dumps(self.mask_data(data), indent=2, default=str)}"
 
     # ------------------------------------------------------------ arguments
 

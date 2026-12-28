@@ -304,3 +304,13 @@ class TestTools:
         for tool in ("search_wazuh_rules", "search_wazuh_decoders"):
             assert tool in mcp_server.READ_SCOPE_TOOLS and tool not in mcp_server.WRITE_SCOPE_TOOLS
             assert tool in TOOLSETS["system"]
+
+
+class TestSearchThatWouldBeInverted:
+    @pytest.mark.parametrize("tool", ["search_wazuh_rules", "search_wazuh_decoders"])
+    @pytest.mark.asyncio
+    async def test_a_leading_minus_is_refused(self, monkeypatch, tool):
+        # The Manager reads "-ssh" as "does not contain ssh" and would return the rest of the ruleset
+        client = _Client([RULE_V4])
+        error, text = await _call(monkeypatch, client, tool, {"search": "-ssh"})
+        assert error and "does not start with -" in text and client.calls == []
