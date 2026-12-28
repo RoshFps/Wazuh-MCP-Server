@@ -84,7 +84,7 @@ One container between your MCP client and Wazuh. It holds the Wazuh credentials,
 
 **What can reach outside your network.** Three features, all off until you turn them on: `search_external_context` sends its query to You.com; `lookup_threat_intel` (`WAZUH_THREAT_INTEL=true`) sends an indicator to VirusTotal and the other threat-intel services you configure, but never a private address or an internal name; and vulnerability intelligence (`WAZUH_VULN_INTEL=true`) downloads the public CISA KEV and FIRST EPSS files without sending anything about your environment.
 
-**Protocol.** Streamable HTTP at `/mcp`. Serves MCP revision 2026-07-28 (stateless requests) and the `initialize` handshake for 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. The legacy HTTP+SSE endpoint `/sse` returns `410 Gone`.
+**Protocol.** Streamable HTTP at `/mcp`, or stdio for clients that start the server themselves ([Run over stdio](#run-over-stdio)). Serves MCP revision 2026-07-28 (stateless requests) and the `initialize` handshake for 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. The legacy HTTP+SSE endpoint `/sse` returns `410 Gone`.
 
 ## Wazuh compatibility
 
@@ -173,11 +173,12 @@ docker run -d --name wazuh-mcp-server --env-file .env -e MCP_HOST=0.0.0.0 -e ENV
 
 ## Connecting Clients
 
-All clients use the Streamable HTTP endpoint `https://<your-host>/mcp`.
+Remote clients use the Streamable HTTP endpoint `https://<your-host>/mcp`. Clients that launch MCP servers as local processes use [stdio](#run-over-stdio).
 
 | Client | Auth mode | How it authenticates |
 |--------|-----------|----------------------|
 | Claude custom connectors (claude.ai, Claude Desktop) | `oauth` | OAuth authorization code with PKCE. The server pre-registers a public client, `claude-desktop`, for Claude's callback URLs. Users sign in on the server's `/oauth/authorize` page with a `wazuh_` API key (the grant is capped at that key's scopes), or at your OpenID Connect provider when `OAUTH_IDP_ISSUER` is set. |
+| Clients that start the server as a process (desktop apps, editors, agent frameworks) | none | stdio. The launching user is the caller; scopes come from `MCP_STDIO_SCOPES` (read-only by default) |
 | Open WebUI, LibreChat, scripts and other MCP clients | `bearer` (default) | `Authorization: Bearer <token>` using a token from `POST /auth/token`. |
 
 In OAuth mode, set `OAUTH_ISSUER_URL` to the server's public HTTPS URL (otherwise it is derived from each request, which behind a proxy may not be the public URL). Dynamic Client Registration (`/oauth/register`) is off unless `OAUTH_ENABLE_DCR=true`, and cannot be combined with `OAUTH_IDP_ISSUER`.
@@ -284,6 +285,8 @@ All settings are environment variables (usually via `.env`). The ones most deplo
 | `WAZUH_REQUIRE_ACTION_CONFIRMATION` | `true` in production, else `false` | Write tools require `confirm=true` |
 | `MCP_HOST`, `MCP_PORT` | `127.0.0.1` (`0.0.0.0` in the Docker image), `3000` | Bind address and port |
 | `ALLOWED_ORIGINS` | `https://claude.ai,http://localhost:3000` | CORS allow-list (exact match) |
+| `MCP_TRANSPORT` | `http` | `stdio` serves one client on stdin/stdout instead (same as `--stdio`) |
+| `MCP_STDIO_SCOPES` | `wazuh:read` | Scopes of the stdio caller; add `wazuh:write` to list the write tools |
 | `WAZUH_TOOLSETS`, `WAZUH_DISABLED_TOOLS` | all enabled | Limit the exposed tools |
 | `REDIS_URL` | — | Shared session store for multi-instance deployments |
 | `OPS_ALLOWED_IPS` | — | IPs/CIDRs allowed to call `/health`, `/ready`, `/metrics` and the API docs; unset means any client |
@@ -308,6 +311,35 @@ wazuh-mcp-server
 ```
 
 Or run it once without installing: `uvx wazuh-mcp-server`. Extras: `wazuh-mcp-server[redis,gcf]`.
+
+### Run over stdio
+
+For MCP clients that start servers as local processes. No HTTP listener, no token: the client launches `wazuh-mcp-server --stdio` and talks to it over stdin and stdout. This is on `main` and not yet in a release; until the next one, install from source.
+
+```json
+{
+  "mcpServers": {
+    "wazuh": {
+      "command": "wazuh-mcp-server",
+      "args": ["--stdio"],
+      "env": {
+        "WAZUH_HOST": "your-wazuh-manager",
+        "WAZUH_USER": "your-api-user",
+        "WAZUH_PASS": "your-api-password",
+        "WAZUH_INDEXER_HOST": "your-wazuh-indexer",
+        "WAZUH_INDEXER_USER": "your-indexer-user",
+        "WAZUH_INDEXER_PASS": "your-indexer-password"
+      }
+    }
+  }
+}
+```
+
+- Read-only unless `MCP_STDIO_SCOPES="wazuh:read wazuh:write"`. Write tools then still need `confirm=true`; over stdio that gate is on unless you turn it off.
+- The Wazuh credentials sit in the client's configuration file on that machine. Use a Wazuh API user with only the permissions the tools need, and prefer the HTTP server when several people share one deployment.
+- Logs go to stderr, which most clients show in their MCP log.
+
+Details: [stdio transport](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/docs/configuration.md#stdio-transport).
 
 ### Running from source
 
@@ -345,6 +377,7 @@ Requires Python 3.11 or later.
 ```
 src/wazuh_mcp_server/
 ├── server.py              # FastAPI app, MCP protocol handling, tool definitions and dispatch
+├── stdio.py               # stdio transport for clients that start the server as a process
 ├── toolsets.py            # Toolset membership, WAZUH_TOOLSETS resolution, tool annotations
 ├── config.py              # Environment configuration and startup validation
 │

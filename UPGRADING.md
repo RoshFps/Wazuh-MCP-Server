@@ -22,6 +22,8 @@ The catalogue grows from 61 to 75 tools (about 60 KB). If a small model struggle
 
 **Permissions.** The Manager API user needs `decoders:read` for `search_wazuh_decoders` and nothing else new. The Indexer user needs read access to `wazuh-states-inventory-packages-*`, `wazuh-states-inventory-processes-*` and `wazuh-states-inventory-system-*` on 4.x for the two fleet searches; on 5.x `wazuh-states-*` already covers the indices the new tools read.
 
+**New transport, optional.** `wazuh-mcp-server --stdio` serves a client over stdin/stdout ([stdio transport](docs/configuration.md#stdio-transport)). The HTTP server is unchanged and remains the default. `MCP_TRANSPORT`, which earlier releases ignored, now selects stdio when it is exactly `stdio`; check old `.env` files for that value. Any other value still means HTTP.
+
 **New settings**, all optional:
 
 - `WAZUH_API_MAX_REQUESTS_PER_MINUTE`: the limit on requests to the Wazuh Manager, separate from `RATE_LIMIT_REQUESTS`. The default is still 100 a minute.

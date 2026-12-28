@@ -187,9 +187,25 @@ Keys or identity-provider groups that grant `wazuh:write` expose the 14 active-r
 }
 ```
 
-Claude Desktop rejects this with a schema error on the missing `command` field. Add the server as a custom connector instead.
+Claude Desktop rejects this with a schema error on the missing `command` field. Add the server as a custom connector instead, or run it as a local process:
+
+```json
+{
+  "mcpServers": {
+    "wazuh": {
+      "command": "wazuh-mcp-server",
+      "args": ["--stdio"],
+      "env": { "WAZUH_HOST": "your-wazuh-manager", "WAZUH_USER": "your-api-user", "WAZUH_PASS": "your-api-password" }
+    }
+  }
+}
+```
+
+That starts the server over stdio on your own machine, with the Wazuh credentials in this file and no sign-in. It is read-only unless `MCP_STDIO_SCOPES` grants `wazuh:write`. It needs the `wazuh-mcp-server` command on the `PATH` Claude Desktop sees (give the full path if it is not) and a version with `--stdio`, which is on `main` and not yet released. See [stdio transport](configuration.md#stdio-transport). The stdio server was tested by driving the process directly, not from inside Claude Desktop.
 
 ## Transport
+
+This section describes the HTTP transport. For stdio see [stdio transport](configuration.md#stdio-transport).
 
 - Endpoint: `/mcp` (Streamable HTTP; POST, GET for an SSE stream, DELETE to end a legacy session). `POST /` is served by the same handler.
 - `/sse` returns `410 Gone`: `{"error":"The legacy /sse transport is not supported. Use the Streamable HTTP endpoint /mcp.","endpoint":"/mcp"}`.
