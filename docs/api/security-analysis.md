@@ -7,6 +7,9 @@ Tools in the `analysis` toolset, plus the two that send data outside the Wazuh d
 | [`analyze_security_threat`](#analyze_security_threat) | `analysis` | Alerts that mention an indicator | Indexer |
 | [`get_entity_timeline`](#get_entity_timeline) | `analysis` | Everything about one IP, agent or user in time order, with summaries | Indexer (+ Manager API for agents) |
 | [`get_attack_chains`](#get_attack_chains) | `analysis` | Agents, IPs or users ranked by how far their alerts reach along the ATT&CK tactics | Indexer |
+| [`get_alert_trends`](#get_alert_trends) | `analysis` | Alert volume: timeline, comparison with the window before, baseline and weekday by hour heatmap | Indexer |
+| [`get_alert_geo_distribution`](#get_alert_geo_distribution) | `analysis` | Source countries of alerts, and the cities, IPs and rules of one country | Indexer |
+| [`detect_beaconing`](#detect_beaconing) | `analysis` | Addresses whose alerts arrive at regular intervals | Indexer |
 | [`check_ioc_reputation`](#check_ioc_reputation) | `analysis` | Local sighting count and highest alert level for an indicator | Indexer |
 | [`perform_risk_assessment`](#perform_risk_assessment) | `analysis` | Weighted risk score for one agent or the environment | Manager API + Indexer |
 | [`get_top_security_threats`](#get_top_security_threats) | `analysis` | Rules ranked by severity, volume and spread | Indexer |
@@ -14,7 +17,7 @@ Tools in the `analysis` toolset, plus the two that send data outside the Wazuh d
 | [`search_external_context`](#search_external_context) | `web_search` | Web search results for an indicator or topic | You.com Search API |
 | [`lookup_threat_intel`](#lookup_threat_intel) | `threat_intel` | What external threat-intel services know about an indicator (opt-in) | VirusTotal, AbuseIPDB, GreyNoise, AlienVault OTX, NetAPI |
 
-Only `lookup_threat_intel` queries an external threat-intelligence service, and only when an operator turns it on. `analyze_security_threat`, `get_entity_timeline`, `get_attack_chains` and `check_ioc_reputation` reflect only what your own Wazuh deployment has recorded. Conventions shared by all tools are described in the [tool reference overview](README.md).
+Only `lookup_threat_intel` queries an external threat-intelligence service, and only when an operator turns it on. `analyze_security_threat`, `get_entity_timeline`, `get_attack_chains`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing` and `check_ioc_reputation` reflect only what your own Wazuh deployment has recorded. Conventions shared by all tools are described in the [tool reference overview](README.md).
 
 ---
 
@@ -287,6 +290,199 @@ Attack Chains:
 ```
 
 `001` went from Credential Access through Privilege Escalation and Stealth to Command and Control; two of those steps move further along the matrix. The second entity found, which had Command and Control, Stealth and Credential Access in that order and only level-3 alerts, scored 14.
+
+---
+
+## get_alert_trends
+
+Alert volume over time. Every view is computed by the Indexer over all alerts in the window, so nothing is sampled. On 5.x the alerts are findings.
+
+- **Scope:** `wazuh:read`
+- **Data source:** Indexer, `wazuh-alerts-*` (4.x) or `wazuh-findings-v5*` (5.x)
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `view` | string | yes | | `timeline`, `compare`, `baseline` or `heatmap` |
+| `time_range` | string | no | `24h`; `7d` for `baseline` and `heatmap` | `1h`, `6h`, `12h`, `24h`, `7d`, `30d`. `baseline` and `heatmap` need at least `24h` |
+| `start` | string | no | none | `timeline` only. ISO 8601 or date math |
+| `end` | string | no | `now` | `timeline` only; needs `start` |
+| `interval` | string | no | `hour` | `baseline` only: `hour` or `day` |
+| `agent_id` | string | no | none | Only this agent |
+| `rule_id` | string | no | none | Only this rule |
+| `min_level` | integer | no | none | 1 to 16. On 5.x, selects the severities whose level reaches it |
+| `srcip` | string | no | none | Only this source IP |
+
+### Views
+
+| View | Answers | Result |
+|------|---------|--------|
+| `timeline` | When did it happen? | `timeline`: up to 48 buckets of `{start, alerts}`; the Indexer picks the bucket size and reports it as `interval`. `busiest` is the largest bucket |
+| `compare` | Is it getting worse? | `current` and `previous` counts (the window and the equal window before it), `change`, `change_percent`, `direction`, and for rules, agents and source IPs the ten that rose most and fell most. `new_rules` and `source_ips.new` were absent from the previous window |
+| `baseline` | What is normal, and what was not? | `mean`, `standard_deviation`, `median`, `min`, `max` per hour or day, `outliers` (buckets three or more standard deviations above the mean), `latest_complete` with its z-score, and `in_progress` |
+| `heatmap` | Is it scheduled? | `rows`: for each weekday, 24 counts by hour of day; `by_weekday`, `by_hour`, the five `peaks` and `weekend_share_percent` |
+
+### Example
+
+```json
+{ "name": "get_alert_trends", "arguments": { "view": "compare", "time_range": "24h" } }
+```
+
+```json
+{
+  "data": {
+    "view": "compare",
+    "filters": {},
+    "current": { "window": "last 24h", "alerts": 213 },
+    "previous": { "window": "the 24h before", "alerts": 80 },
+    "change": 133,
+    "change_percent": 166.2,
+    "direction": "rising",
+    "rules": {
+      "rising": [
+        { "rule_id": "87101", "current": 70, "previous": 0, "name": "C2 callback", "change": 70 },
+        { "rule_id": "5710", "current": 102, "previous": 40, "name": "sshd: non-existent user", "change": 62 }
+      ],
+      "falling": [{ "rule_id": "1002", "current": 0, "previous": 30, "name": "Unknown problem", "change": -30 }]
+    },
+    "new_rules": ["87101"],
+    "agents": { "rising": [], "falling": [] },
+    "source_ips": { "rising": [{ "ip": "198.51.100.7", "current": 70, "previous": 0, "change": 70 }], "new": ["198.51.100.7"] },
+    "wazuh_major_version": 4
+  }
+}
+```
+
+### Notes
+
+- `direction` is `rising` or `falling` when the count changed by 25% or more, otherwise `steady`. With nothing in the previous window it is `new activity` and `change_percent` is `null`.
+- `compare` ranks movers among the 50 most frequent rules, agents and source IPs of the two windows together. Something rarer than those is not listed.
+- `baseline` leaves the bucket that is still filling out of the statistics and shows it as `in_progress`. With fewer than two complete buckets it returns a note instead. A flat series has no z-scores.
+- `heatmap` hours are UTC. It reads hourly counts, so a `30d` heatmap is 720 buckets folded into the grid.
+
+---
+
+## get_alert_geo_distribution
+
+Source countries of alerts, from the location Wazuh attaches to an alert's source IP.
+
+- **Scope:** `wazuh:read`
+- **Data source:** Indexer. 4.x: `GeoLocation.country_name` and `GeoLocation.city_name` in `wazuh-alerts-*`. 5.x: `source.geo.*` and `source.as.organization.name` in `wazuh-findings-v5*`
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `country` | string | no | none | A country name exactly as a previous result lists it. Returns that country's cities, IPs and rules |
+| `top` | integer | no | `20` | 1 to 100 countries, or cities and IPs of one country |
+| `time_range` | string | no | `24h` | `1h`, `6h`, `12h`, `24h`, `7d`, `30d`. Ignored when `start` is given |
+| `start` | string | no | none | ISO 8601 or date math, e.g. `now-3d` |
+| `end` | string | no | `now` | ISO 8601 or date math |
+| `agent_id` | string | no | none | Only this agent |
+| `rule_id` | string | no | none | Only this rule |
+| `min_level` | integer | no | none | 1 to 16. On 5.x, selects the severities whose level reaches it |
+
+### Example
+
+```json
+{ "name": "get_alert_geo_distribution", "arguments": { "time_range": "24h" } }
+```
+
+```json
+{
+  "data": {
+    "window": { "start": "now-24h", "end": "now" },
+    "filters": {},
+    "total_alerts": 213,
+    "coverage": { "alerts_with_source_ip": 198, "alerts_with_location": 178, "countries": 3 },
+    "countries": [
+      { "country": "Brazil", "alerts": 102, "share_percent": 57.3, "source_ips": 2, "agents": 1, "top_ips": ["203.0.113.9", "203.0.113.10"] },
+      { "country": "Netherlands", "alerts": 70, "share_percent": 39.3, "source_ips": 1, "agents": 1, "top_ips": ["198.51.100.7"] }
+    ],
+    "interpretation": "20 of 198 alerts with a source IP have no location (private or unlisted addresses); they are not in the country counts.",
+    "wazuh_major_version": 4
+  }
+}
+```
+
+### Notes
+
+- `share_percent` is the share of alerts that have a location, not of all alerts. `coverage` shows how many do.
+- A location exists only where GeoIP enrichment is set up. On 4.x that is the `geoip` processor of the Wazuh Filebeat pipeline, which locates `data.srcip` (and a few other source fields); private addresses never get one. When no alert has a location the result says so.
+- With `country`, the result has `country.cities`, `country.top_ips`, `country.top_rules` and, on 5.x, `country.networks` (the AS organizations).
+- A source country is where an address is registered. It says little about who is behind a VPN, proxy or compromised host.
+
+---
+
+## detect_beaconing
+
+Scores how regular the gaps between an address's alerts are. Software that checks in on a timer, as command-and-control implants do, leaves evenly spaced events.
+
+- **Scope:** `wazuh:read`
+- **Data source:** Indexer, `wazuh-alerts-*` (4.x) or `wazuh-findings-v5*` (5.x)
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `ip` | string | no | none | IPv4 or IPv6 address to score. Without it, the ten busiest addresses of the window with at least 8 alerts are scored |
+| `ip_field` | string | no | `srcip` | `srcip` or `dstip`: which side of the alert the address is on |
+| `min_score` | number | no | `0.6` | 0 to 1. Without `ip`, only addresses scoring at least this are listed |
+| `time_range` | string | no | `24h` | `1h`, `6h`, `12h`, `24h`, `7d`, `30d`. Ignored when `start` is given |
+| `start` | string | no | none | ISO 8601 or date math, e.g. `now-3d` |
+| `end` | string | no | `now` | ISO 8601 or date math |
+| `agent_id` | string | no | none | Only this agent |
+| `rule_id` | string | no | none | Only this rule |
+| `min_level` | integer | no | none | 1 to 16. On 5.x, selects the severities whose level reaches it |
+
+### Example
+
+```json
+{ "name": "detect_beaconing", "arguments": { "ip": "198.51.100.7", "time_range": "24h" } }
+```
+
+```json
+{
+  "data": {
+    "window": { "start": "now-24h", "end": "now" },
+    "ip_field": "srcip",
+    "filters": {},
+    "result": {
+      "ip": "198.51.100.7",
+      "alerts": 70,
+      "score": 0.9,
+      "verdict": "regular",
+      "events": 70,
+      "period_seconds": 300.0,
+      "jitter_percent": 1.0,
+      "shortest_gap_seconds": 293.0,
+      "longest_gap_seconds": 306.0,
+      "duration_seconds": 20703,
+      "first_seen": "2026-12-28T10:58:28Z",
+      "last_seen": "2026-12-28T16:43:31Z"
+    },
+    "how_to_read": "score is 0 to 1: how evenly spaced the events are. 0.8 or more is timer-like. A high score means automation, not malice: monitoring probes, cron jobs and health checks are regular too.",
+    "wazuh_major_version": 4
+  }
+}
+```
+
+### How the score is computed
+
+Alerts in the same second count as one event. From the gaps between consecutive events:
+
+- dispersion = 1 − (median absolute deviation ÷ median gap): how tightly the gaps cluster around one period;
+- symmetry = 1 − |Bowley skewness| of the gaps: a timer's jitter falls evenly either side of its period, bursts and idle stretches do not.
+
+`score` is the mean of the two. `verdict` is `regular` from 0.8, `somewhat regular` from 0.6, otherwise `irregular`. `period_seconds` is the median gap and `jitter_percent` the median absolute deviation as a share of it.
+
+### Notes
+
+- Fewer than 8 separate events are not scored (`score: null`).
+- At most the first 5,000 alerts of an address in the window are read; when there are more, `note` says how many were scored.
+- Without `ip`, the result lists `candidates` (highest score first) and `not_regular`, the number of scanned addresses below `min_score`.
+- The score sees only what Wazuh alerted on. A beacon that triggers no rule leaves nothing to measure, and a rule that fires on a schedule (a cron job, a health check) scores as high as an implant. Use `agent_id` or `rule_id` to narrow what is measured, then look at the events with [`get_entity_timeline`](#get_entity_timeline).
 
 ---
 

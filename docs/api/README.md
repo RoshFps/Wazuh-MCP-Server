@@ -1,6 +1,6 @@
 # Tool Reference
 
-Reference for the MCP tools exposed by the current `main` branch of Wazuh MCP Server, which registers 69 tools. Release 5.3.0 has 61 of them; the [changelog](../../CHANGELOG.md) lists what was added since under *Unreleased*. `lookup_threat_intel` is added when `WAZUH_THREAT_INTEL=true`, and `list_wazuh_clusters` only in multi-cluster mode (see [Multi-cluster routing](#multi-cluster-routing)).
+Reference for the MCP tools exposed by the current `main` branch of Wazuh MCP Server, which registers 72 tools. Release 5.3.0 has 61 of them; the [changelog](../../CHANGELOG.md) lists what was added since under *Unreleased*. `lookup_threat_intel` is added when `WAZUH_THREAT_INTEL=true`, and `list_wazuh_clusters` only in multi-cluster mode (see [Multi-cluster routing](#multi-cluster-routing)).
 
 Every parameter, type, default and limit on these pages is taken from the server's `tools/list` output and the handler code in `src/wazuh_mcp_server/server.py`. Example outputs were produced by running the real handlers against stubbed Wazuh Manager and Indexer responses.
 
@@ -13,7 +13,7 @@ Supported Wazuh versions: 4.8.0 – 4.14.12 and 5.0.0. Where a tool behaves diff
 | [Alerts](alerts.md) | `alerts` | 6 |
 | [Agents](agents.md) | `agents` | 12 |
 | [Vulnerabilities](vulnerabilities.md) | `vulnerabilities` | 5 |
-| [Security analysis](security-analysis.md) | `analysis`, `web_search`, `threat_intel` | 9 |
+| [Security analysis](security-analysis.md) | `analysis`, `web_search`, `threat_intel` | 12 |
 | [Compliance and reporting](compliance-reporting.md) | `compliance` | 6 |
 | [System monitoring](system-monitoring.md) | `system` | 11 (+ `list_wazuh_clusters`) |
 | [Manager logs](log-management.md) | `system` | 2 |
@@ -52,6 +52,9 @@ Scope `read` means the tool needs the `wazuh:read` scope; `write` means it needs
 | `analyze_security_threat` | read | Indexer | [security-analysis](security-analysis.md#analyze_security_threat) |
 | `get_entity_timeline` | read | Indexer, Manager API | [security-analysis](security-analysis.md#get_entity_timeline) |
 | `get_attack_chains` | read | Indexer | [security-analysis](security-analysis.md#get_attack_chains) |
+| `get_alert_trends` | read | Indexer | [security-analysis](security-analysis.md#get_alert_trends) |
+| `get_alert_geo_distribution` | read | Indexer | [security-analysis](security-analysis.md#get_alert_geo_distribution) |
+| `detect_beaconing` | read | Indexer | [security-analysis](security-analysis.md#detect_beaconing) |
 | `check_ioc_reputation` | read | Indexer | [security-analysis](security-analysis.md#check_ioc_reputation) |
 | `lookup_threat_intel` | read | VirusTotal, AbuseIPDB, GreyNoise, OTX, NetAPI (opt-in) | [security-analysis](security-analysis.md#lookup_threat_intel) |
 | `perform_risk_assessment` | read | Manager + Indexer | [security-analysis](security-analysis.md#perform_risk_assessment) |
