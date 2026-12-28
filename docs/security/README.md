@@ -315,6 +315,7 @@ specification, the same from 4.8.0 to 4.14.12; for 5.x see below):
 | | `cluster:status` (cluster tools on a standalone Manager) | `*:*` |
 | | `manager:read` | `*:*` |
 | | `rules:read` | `rule:file` |
+| | `decoders:read` | `decoder:file` |
 | | `group:read` (agent configuration lookup) | `group:id` |
 | Write tools (only if you grant `wazuh:write`) | `active-response:command`, `agent:restart` | `agent:id` |
 | | `manager:restart` (only for `wazuh_restart` with `target=manager`, which also needs `WAZUH_ALLOW_MANAGER_AR=true`) | `*:*` |

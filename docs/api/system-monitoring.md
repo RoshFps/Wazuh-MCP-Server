@@ -1,8 +1,8 @@
 # System Monitoring
 
-Tools in the `system` toolset that report on the Wazuh Manager, its cluster, its ruleset and the Indexer mappings. They take no parameters (apart from `cluster_id` in multi-cluster mode). All but `check_index_schema` read from the Wazuh Manager API.
+Tools in the `system` toolset that report on the Wazuh Manager, its cluster, its ruleset and the Indexer mappings. Apart from the rule, decoder and log searches they take no parameters (other than `cluster_id` in multi-cluster mode). All but `check_index_schema` read from the Wazuh Manager API.
 
-On Wazuh 5.x, which removed `/manager/*` and `/rules`: `get_wazuh_statistics`, `get_wazuh_remoted_stats` and `get_wazuh_log_collector_stats` return the daemon statistics of the node the server is connected to (`GET /cluster/{node_id}/daemons/stats`); `get_wazuh_rules_summary` counts the rules in the Indexer's `wazuh-threatintel-rules` index by severity and tag; `get_wazuh_weekly_stats` returns an error, as 5.0 has no weekly statistics. The cluster tools and `validate_wazuh_connection` work as on 4.x. The two manager-log tools in the same toolset are documented in [Manager logs](log-management.md).
+On Wazuh 5.x, which removed `/manager/*` and `/rules`: `get_wazuh_statistics`, `get_wazuh_remoted_stats` and `get_wazuh_log_collector_stats` return the daemon statistics of the node the server is connected to (`GET /cluster/{node_id}/daemons/stats`); `get_wazuh_rules_summary` counts the rules in the Indexer's `wazuh-threatintel-rules` index by severity and tag, and `search_wazuh_rules` and `search_wazuh_decoders` read that index and `wazuh-threatintel-decoders`; `get_wazuh_weekly_stats` returns an error, as 5.0 has no weekly statistics. The cluster tools and `validate_wazuh_connection` work as on 4.x. The two manager-log tools in the same toolset are documented in [Manager logs](log-management.md).
 
 | Tool | Purpose | Manager API endpoint |
 |------|---------|----------------------|
@@ -11,6 +11,8 @@ On Wazuh 5.x, which removed `/manager/*` and `/rules`: `get_wazuh_statistics`, `
 | [`get_wazuh_cluster_health`](#get_wazuh_cluster_health) | Cluster node health check | `GET /cluster/healthcheck` |
 | [`get_wazuh_cluster_nodes`](#get_wazuh_cluster_nodes) | Cluster node list | `GET /cluster/nodes` |
 | [`get_wazuh_rules_summary`](#get_wazuh_rules_summary) | Rule counts by level and group | `GET /rules` (all pages) |
+| [`search_wazuh_rules`](#search_wazuh_rules) | Look up rules: logic, level, groups, MITRE and compliance mappings | `GET /rules` |
+| [`search_wazuh_decoders`](#search_wazuh_decoders) | Look up decoders: parent, patterns and extracted fields | `GET /decoders` |
 | [`get_wazuh_remoted_stats`](#get_wazuh_remoted_stats) | Agent communication daemon statistics | `GET /manager/stats/remoted` |
 | [`get_wazuh_log_collector_stats`](#get_wazuh_log_collector_stats) | Analysis daemon statistics | `GET /manager/stats/analysisd` |
 | [`validate_wazuh_connection`](#validate_wazuh_connection) | Manager API reachability and version | `GET /` |
@@ -208,6 +210,121 @@ Rules Summary:
   }
 }
 ```
+
+---
+
+## search_wazuh_rules
+
+Looks up detection rules: what a rule matches, its level, groups, MITRE ATT&CK IDs and compliance mappings. Use it to answer "why did rule 5710 fire" or "which rules cover T1110". All filters are combined with AND.
+
+- **Scope:** `wazuh:read`
+- **Data source:** Wazuh 4.8 to 4.14: Manager API, `GET /rules`. Wazuh 5.x: Indexer, `wazuh-threatintel-rules`
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `rule_id` | string | no | none | The rule ID as an alert shows it: 1 to 6 digits on 4.x, the rule UUID (or its Sigma ID) on 5.x |
+| `min_level` | integer | no | none | 0 to 16. Rules at this level or above |
+| `group` | string | no | none | Exact group name (5.x: tag). Letters, digits, `_`, `.` and `-` |
+| `mitre` | string | no | none | Technique ID, `T1110` or `T1110.001` |
+| `search` | string | no | none | Text to find, at most 128 characters, without `;` `\|` `&` `^` `*` `>` |
+| `filename` | string | no | none | Wazuh 4.x only: the rule file, e.g. `0095-sshd_rules.xml` |
+| `status` | string | no | none | `enabled` or `disabled` |
+| `limit` | integer | no | `20` | 1 to 100 |
+| `offset` | integer | no | `0` | Rules to skip. `offset + limit` cannot pass 10,000 |
+| `include_details` | boolean | no | `true` | `false` leaves out the matching logic |
+
+### Example
+
+```json
+{ "name": "search_wazuh_rules", "arguments": { "rule_id": "5710" } }
+```
+
+Result from a Wazuh 4.14.1 Manager:
+
+```json
+{
+  "data": {
+    "wazuh_major_version": 4,
+    "page": { "total_matches": 1, "returned": 1, "offset": 0, "has_more": false, "next_offset": null },
+    "rules": [
+      {
+        "id": "5710",
+        "level": 5,
+        "description": "sshd: Attempt to login using a non-existent user",
+        "groups": ["authentication_failed", "invalid_login", "syslog", "sshd"],
+        "status": "enabled",
+        "file": "0095-sshd_rules.xml",
+        "directory": "ruleset/rules",
+        "mitre": ["T1110.001", "T1021.004"],
+        "compliance": { "pci_dss": ["10.2.4", "10.2.5", "10.6.1"], "gdpr": ["IV_35.7.d", "IV_32.2"] },
+        "details": { "if_sid": "5700", "match": { "pattern": "illegal user|invalid user" } }
+      }
+    ]
+  }
+}
+```
+
+### Notes
+
+- On 4.x, `details` is the rule's logic as the Manager parsed it from the XML: `match`, `regex`, `if_sid`, `if_matched_sid`, `frequency`, `timeframe`, `same_source_ip` and so on. `if_sid` names the parent rule; look that one up to follow the chain. `search` is matched by the Manager against the whole rule record. `mitre` matches the ID as written in the rule, so `T1110` does not return rules mapped only to `T1110.001`.
+- On 5.x a rule is a Sigma document. `severity` is its name (`informational` to `critical`) and `level` the mapped number (3, 6, 11, 14, 15), so `min_level` selects by those. `details` is the Sigma `detection` block. The result adds `sigma_id`, `summary`, `maturity` (the Sigma status), `space`, `logsource`, `false_positives` and `references`, and has no `file` or `compliance`. `search` matches part of the title or name, or a phrase in the description.
+- Rules are ordered by ID. The list describes the ruleset, not how often rules fire.
+- Manager answers are cached in memory for up to 5 minutes.
+
+---
+
+## search_wazuh_decoders
+
+Looks up log decoders: which decoder parses a log source, its parent, and the patterns and fields it extracts.
+
+- **Scope:** `wazuh:read`
+- **Data source:** Wazuh 4.8 to 4.14: Manager API, `GET /decoders`. Wazuh 5.x: Indexer, `wazuh-threatintel-decoders`
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `name` | string | no | none | Exact decoder name: `sshd` on 4.x, `decoder/sshd/0` on 5.x |
+| `search` | string | no | none | Text to find, at most 128 characters, without `;` `\|` `&` `^` `*` `>` |
+| `filename` | string | no | none | Wazuh 4.x only: the decoder file, e.g. `0310-ssh_decoders.xml` |
+| `status` | string | no | none | `enabled` or `disabled` |
+| `limit` | integer | no | `20` | 1 to 100 |
+| `offset` | integer | no | `0` | Decoders to skip. `offset + limit` cannot pass 10,000 |
+| `include_details` | boolean | no | `true` | `false` leaves out the patterns |
+
+### Example
+
+```json
+{ "name": "search_wazuh_decoders", "arguments": { "name": "sshd" } }
+```
+
+Result from a Wazuh 4.14.1 Manager:
+
+```json
+{
+  "data": {
+    "wazuh_major_version": 4,
+    "page": { "total_matches": 1, "returned": 1, "offset": 0, "has_more": false, "next_offset": null },
+    "decoders": [
+      {
+        "name": "sshd",
+        "status": "enabled",
+        "file": "0310-ssh_decoders.xml",
+        "directory": "ruleset/decoders",
+        "position": 0,
+        "details": { "program_name": { "pattern": "^sshd" } }
+      }
+    ]
+  }
+}
+```
+
+### Notes
+
+- On 4.x, child decoders have their own names and carry `parent`. To list a family, use `search` or `filename`. `details` holds `program_name`, `prematch`, `regex`, `order` and the like; `position` is the decoder's place in its file.
+- On 5.x, `details` holds the decoder's `check`, `parse`, `normalize` and `definitions` blocks, and the result adds `id`, `description`, `summary`, `module` and `space`.
 
 ---
 
