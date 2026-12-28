@@ -138,6 +138,30 @@ TOOL_EXECUTION_DURATION = Histogram(
     registry=REGISTRY,
 )
 
+# What a tool result costs the model's context: its size as sent, and what the cap removed.
+# Characters, not tokens: the server does not know the client's tokenizer (about 4 characters a token).
+TOOL_RESPONSE_CHARS = Histogram(
+    "wazuh_mcp_tool_response_chars",
+    "Characters in a successful tool result as sent to the client",
+    ["tool_name"],
+    buckets=(1_000, 5_000, 20_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 5_000_000),
+    registry=REGISTRY,
+)
+
+TOOL_RESPONSE_TRUNCATED = Counter(
+    "wazuh_mcp_tool_response_truncated_total",
+    "Tool results cut at MAX_TOOL_RESPONSE_CHARS",
+    ["tool_name"],
+    registry=REGISTRY,
+)
+
+TOOL_RESPONSE_CHARS_CUT = Counter(
+    "wazuh_mcp_tool_response_chars_cut_total",
+    "Characters removed from tool results by MAX_TOOL_RESPONSE_CHARS",
+    ["tool_name"],
+    registry=REGISTRY,
+)
+
 
 class MetricsCollector:
     """Collect and export system metrics."""
@@ -300,6 +324,14 @@ def record_tool_execution(tool_name: str, duration: float, success: bool) -> Non
     status = "success" if success else "error"
     TOOL_EXECUTION_COUNT.labels(tool_name=tool_name, status=status).inc()
     TOOL_EXECUTION_DURATION.labels(tool_name=tool_name).observe(duration)
+
+
+def record_tool_response(tool_name: str, built_chars: int, sent_chars: int) -> None:
+    """Record the size of a tool result: as built, and as sent after the size cap."""
+    TOOL_RESPONSE_CHARS.labels(tool_name=tool_name).observe(sent_chars)
+    if sent_chars < built_chars:
+        TOOL_RESPONSE_TRUNCATED.labels(tool_name=tool_name).inc()
+        TOOL_RESPONSE_CHARS_CUT.labels(tool_name=tool_name).inc(built_chars - sent_chars)
 
 
 def record_cache_access(cache_type: str, hit: bool) -> None:
