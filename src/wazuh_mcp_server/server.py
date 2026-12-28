@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from wazuh_mcp_server import __version__, alert_trends, completeness, soc_prompts
+from wazuh_mcp_server import __version__, alert_trends, completeness, soc_prompts, threat_hunts
 from wazuh_mcp_server.api.wazuh_client import WazuhClient
 from wazuh_mcp_server.api.wazuh_indexer import IndexerNotConfiguredError
 from wazuh_mcp_server.attack_chains import find_chains as find_attack_chains
@@ -2241,6 +2241,7 @@ READ_SCOPE_TOOLS = frozenset(
         "get_alert_trends",
         "get_alert_geo_distribution",
         "detect_beaconing",
+        "run_threat_hunt",
         "check_ioc_reputation",
         "search_external_context",
         "lookup_threat_intel",
@@ -3207,6 +3208,38 @@ async def handle_tools_list(params: Dict[str, Any], session: MCPSession) -> Dict
                     "agent_id": {"type": "string", "description": "Only this agent"},
                     "rule_id": {"type": "string", "description": "Only this rule"},
                     "min_level": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Level at least this"},
+                },
+                "required": [],
+            },
+        },
+        {
+            "name": "run_threat_hunt",
+            "description": (
+                "Run a named hunt for the traces of a common attack technique in command lines and raw logs, "
+                "whatever rule raised the alert: " + ", ".join(threat_hunts.HUNTS) + ". Returns the agents and users "
+                "involved, when, and example events. Call without hunt to list the hunts with what each looks "
+                "for. Matches are candidates to review. Requires WAZUH_INDEXER_HOST"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "hunt": {"type": "string", "enum": list(threat_hunts.HUNTS)},
+                    "agent_id": {"type": "string", "description": "Only this agent"},
+                    "source": {
+                        "type": "string",
+                        "enum": ["alerts", "events"],
+                        "default": "alerts",
+                        "description": "events: Wazuh 5.x only, every stored event instead of rule matches",
+                    },
+                    "time_range": {
+                        "type": "string",
+                        "enum": ["1h", "6h", "12h", "24h", "7d", "30d"],
+                        "default": "24h",
+                        "description": "Window ending now. Ignored when start is given",
+                    },
+                    "start": {"type": "string", "description": "Window start, ISO 8601 or date math (e.g. now-3d)"},
+                    "end": {"type": "string", "description": "Window end (default now)"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10, "description": "Examples"},
                 },
                 "required": [],
             },
@@ -4594,6 +4627,27 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
             )
             _success = True
             return _tool_result(f"Beaconing:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name == "run_threat_hunt":
+            hunt = arguments.get("hunt") or None
+            if hunt is not None and hunt not in threat_hunts.HUNTS:
+                raise ToolValidationError("hunt", f"unknown hunt '{hunt}'", "Call without hunt to list them")
+            source = arguments.get("source") or "alerts"
+            if source not in threat_hunts.SOURCES:
+                raise ToolValidationError("source", f"invalid value '{source}'", "Use alerts or events")
+            agent_id = validate_agent_id(arguments.get("agent_id"))
+            start, end = _alert_window(arguments)
+            limit = validate_limit(arguments.get("limit"), min_val=1, max_val=50, default=10)
+            if hunt is None:
+                result = {"data": {"hunts": threat_hunts.catalogue()}}
+            else:
+                if getattr(wazuh_client, "_indexer_client", None) is None:
+                    raise IndexerNotConfiguredError()
+                result = await threat_hunts.run_hunt(
+                    wazuh_client, hunt, start, end, agent_id=agent_id, source=source, limit=limit
+                )
+            _success = True
+            return _tool_result(f"Threat Hunt:\n{json.dumps(result, indent=2, default=str)}")
 
         elif tool_name == "analyze_security_threat":
             indicator_type = validate_indicator_type(arguments.get("indicator_type"))

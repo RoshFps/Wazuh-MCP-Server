@@ -10,6 +10,7 @@ Tools in the `analysis` toolset, plus the two that send data outside the Wazuh d
 | [`get_alert_trends`](#get_alert_trends) | `analysis` | Alert volume: timeline, comparison with the window before, baseline and weekday by hour heatmap | Indexer |
 | [`get_alert_geo_distribution`](#get_alert_geo_distribution) | `analysis` | Source countries of alerts, and the cities, IPs and rules of one country | Indexer |
 | [`detect_beaconing`](#detect_beaconing) | `analysis` | Addresses whose alerts arrive at regular intervals | Indexer |
+| [`run_threat_hunt`](#run_threat_hunt) | `analysis` | Named hunts for the traces of common attack techniques | Indexer |
 | [`check_ioc_reputation`](#check_ioc_reputation) | `analysis` | Local sighting count and highest alert level for an indicator | Indexer |
 | [`perform_risk_assessment`](#perform_risk_assessment) | `analysis` | Weighted risk score for one agent or the environment | Manager API + Indexer |
 | [`get_top_security_threats`](#get_top_security_threats) | `analysis` | Rules ranked by severity, volume and spread | Indexer |
@@ -17,7 +18,7 @@ Tools in the `analysis` toolset, plus the two that send data outside the Wazuh d
 | [`search_external_context`](#search_external_context) | `web_search` | Web search results for an indicator or topic | You.com Search API |
 | [`lookup_threat_intel`](#lookup_threat_intel) | `threat_intel` | What external threat-intel services know about an indicator (opt-in) | VirusTotal, AbuseIPDB, GreyNoise, AlienVault OTX, NetAPI |
 
-Only `lookup_threat_intel` queries an external threat-intelligence service, and only when an operator turns it on. `analyze_security_threat`, `get_entity_timeline`, `get_attack_chains`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing` and `check_ioc_reputation` reflect only what your own Wazuh deployment has recorded. Conventions shared by all tools are described in the [tool reference overview](README.md).
+Only `lookup_threat_intel` queries an external threat-intelligence service, and only when an operator turns it on. `analyze_security_threat`, `get_entity_timeline`, `get_attack_chains`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing`, `run_threat_hunt` and `check_ioc_reputation` reflect only what your own Wazuh deployment has recorded. Conventions shared by all tools are described in the [tool reference overview](README.md).
 
 ---
 
@@ -483,6 +484,102 @@ Alerts in the same second count as one event. From the gaps between consecutive 
 - At most the first 5,000 alerts of an address in the window are read; when there are more, `note` says how many were scored.
 - Without `ip`, the result lists `candidates` (highest score first) and `not_regular`, the number of scanned addresses below `min_score`.
 - The score sees only what Wazuh alerted on. A beacon that triggers no rule leaves nothing to measure, and a rule that fires on a schedule (a cron job, a health check) scores as high as an implant. Use `agent_id` or `rule_id` to narrow what is measured, then look at the events with [`get_entity_timeline`](#get_entity_timeline).
+
+---
+
+## run_threat_hunt
+
+Runs a named hunt: a fixed search for the traces a common attack technique leaves in command lines and raw logs, whatever rule raised the alert. It answers "did anything that looks like this run anywhere?" without writing a query. The patterns are part of the server; a caller picks a hunt by name and cannot supply query text.
+
+- **Scope:** `wazuh:read`
+- **Data source:** Indexer. Wazuh 4.8 to 4.14: `wazuh-alerts-*`. Wazuh 5.x: `wazuh-findings-v5*`, or `wazuh-events-v5*` with `source: "events"`
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `hunt` | string | no | none | One of the names below. Without it, the hunts are listed and nothing is searched |
+| `agent_id` | string | no | none | Only this agent |
+| `source` | string | no | `alerts` | `alerts`, or `events` on Wazuh 5.x: every stored event, whether or not a rule matched it |
+| `time_range` | string | no | `24h` | `1h`, `6h`, `12h`, `24h`, `7d`, `30d`. Ignored when `start` is given |
+| `start` | string | no | none | ISO 8601 or date math, e.g. `now-3d` |
+| `end` | string | no | `now` | ISO 8601 or date math |
+| `limit` | integer | no | `10` | 1 to 50 example events (the newest) |
+
+### Hunts
+
+| Name | Title | ATT&CK | Platform | Looks for |
+|------|-------|--------|----------|-----------|
+| `encoded_powershell` | Encoded or obfuscated PowerShell | T1059.001 | windows | PowerShell started with an encoded command or decoding a Base64 payload in memory |
+| `lsass_credential_dumping` | LSASS credential dumping | T1003.001 | windows | Tools and commands that read the memory of lsass.exe |
+| `download_cradle` | Download and run from the command line | T1105 | any | Built-in tools fetching a remote file, or a download piped straight into a shell |
+| `log_clearing` | Log clearing | T1070.001 | any | Event logs cleared, shell history wiped or log files truncated |
+| `shadow_copy_deletion` | Backup and shadow copy deletion | T1490 | windows | Volume shadow copies deleted or recovery disabled, as ransomware does before encrypting |
+| `new_local_account` | New local account | T1136.001 | any | A local user created or added to an administrators group |
+| `scheduled_task_persistence` | Scheduled task or cron persistence | T1053 | any | Scheduled tasks, cron entries or at jobs created from the command line |
+| `reverse_shell` | Reverse shell one-liners | T1059.004 | linux | Shell commands that connect a shell's input and output to a remote host |
+| `lolbin_proxy_execution` | Signed binary proxy execution | T1218 | windows | Windows binaries used to fetch or run remote code: mshta, regsvr32, rundll32, msiexec |
+| `kerberoasting` | Kerberoasting | T1558.003 | windows | Service tickets requested with RC4 encryption, and tools that request them in bulk |
+| `defense_tampering` | Security tool tampering | T1562.001 | any | Antivirus, auditing, SELinux or the firewall being switched off |
+| `account_discovery_burst` | Account and domain discovery | T1087 | any | Commands that enumerate users, groups, domain admins and trusts |
+
+### Where it looks
+
+| Wazuh | Command lines (substring, any case) | Raw log (phrase) | Event ID |
+|-------|-------------------------------------|------------------|----------|
+| 4.8 to 4.14 | `data.win.eventdata.commandLine`, `parentCommandLine`, `scriptBlockText`, `data.command`, `data.audit.command`, `data.audit.execve.a0` to `a3` | `full_log` | `data.win.system.eventID` |
+| 5.x | `process.command_line`, `process.parent.command_line` | `message` | `event.code` |
+
+A 4.x auditd alert holds a command as separate arguments, so for hunts that cover Linux each word of a pattern is also looked for across `data.audit.command` and the `execve` arguments. On 5.x `event.original` is stored but not indexed, so it cannot be searched; it is shown in the examples.
+
+### Example
+
+```json
+{ "name": "run_threat_hunt", "arguments": { "hunt": "encoded_powershell", "time_range": "7d" } }
+```
+
+```json
+{
+  "data": {
+    "hunt": "encoded_powershell",
+    "title": "Encoded or obfuscated PowerShell",
+    "technique": "T1059.001",
+    "looks_for": "PowerShell started with an encoded command or decoding a Base64 payload in memory",
+    "window": { "start": "now-7d", "end": "now" },
+    "searched": "wazuh-alerts-*",
+    "total_matches": 2,
+    "agents_with_matches": 1,
+    "agents": [{ "agent_id": "002", "agent_name": "WIN-A", "matches": 2, "first": "2026-12-28T16:49:47.000Z", "last": "2026-12-28T16:50:47.000Z" }],
+    "users": [{ "user": "CORP\\alice", "matches": 2 }],
+    "rules": [{ "rule_id": "92000", "name": "rule win", "matches": 2 }],
+    "timeline": { "interval": "1s", "buckets": [{ "start": "2026-12-28T16:49:47.000Z", "matches": 1 }, { "start": "2026-12-28T16:50:47.000Z", "matches": 1 }] },
+    "examples": [
+      {
+        "timestamp": "2026-12-28T16:50:47.000+0000",
+        "agent_id": "002",
+        "agent_name": "WIN-A",
+        "rule_id": "92000",
+        "rule": "rule win",
+        "level": 7,
+        "user": "CORP\\alice",
+        "process": "powershell.exe",
+        "command_line": "powershell.exe -NoP -W Hidden -enc SQBFAFgAIAAoAE4AZQB3AC0A",
+        "event_code": "1"
+      }
+    ],
+    "interpretation": "Matches are candidates to review, not confirmed attacks: administrators and software run some of these commands legitimately.",
+    "wazuh_major_version": 4
+  }
+}
+```
+
+### Notes
+
+- A hunt sees only what the agents log and Wazuh stores. Command lines need process auditing: Sysmon or event 4688 with command-line logging on Windows, auditd `execve` rules on Linux. On Wazuh 4.x only events that raised an alert are indexed (`wazuh-archives-*` is not read), so a command no rule matched is not found; on 5.x `source: "events"` covers those.
+- No match is reported as "no match in this window", not as proof the technique was not used.
+- Matches are candidates. `net user /add`, `schtasks /create`, `systemctl enable` and several others are everyday administration; the agents, users and times in the result are there to tell the two apart.
+- Command lines and logs in the examples are cut at 500 characters.
+- The patterns are substring matches on unanalysed fields, which is slower than a term query. Keep long windows for when they are needed.
 
 ---
 
