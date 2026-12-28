@@ -7,7 +7,7 @@ import os
 import re
 import ssl
 from dataclasses import dataclass
-from typing import FrozenSet, Optional, Tuple, Union
+from typing import Dict, FrozenSet, Optional, Tuple, Union
 
 from wazuh_mcp_server.toolsets import ALL_TOOLS, resolve_enabled_tools
 
@@ -50,6 +50,25 @@ def env_unquoted(name: str, default: str = "") -> str:
     if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
         value = value[1:-1].strip()
     return value
+
+
+def env_directory(name: str, env: Optional[Dict[str, str]] = None) -> Optional[str]:
+    """A setting that names a directory this server may write to: its real path, or None when unset.
+
+    The directory must exist already and be writable; anything else stops startup, so a typo is
+    not discovered by the first tool call that needs it.
+    """
+    raw = ((os.environ if env is None else env).get(name) or "").strip()
+    if not raw:
+        return None
+    if not os.path.isabs(raw):
+        raise ConfigurationError(f"{name} must be an absolute path")
+    path = os.path.realpath(raw)
+    if not os.path.isdir(path):
+        raise ConfigurationError(f"{name}: {raw} is not an existing directory")
+    if not os.access(path, os.W_OK | os.X_OK):
+        raise ConfigurationError(f"{name}: {raw} is not writable by this server")
+    return path
 
 
 def env_bool(name: str, default: bool) -> bool:
@@ -525,6 +544,8 @@ class ServerConfig:
         if not os.getenv("WAZUH_SIGMA_STAGING_DIR", "").strip():
             # Nowhere to write to: the one tool that writes a file on this server stays unlisted
             enabled_tools = enabled_tools - {"save_sigma_rule"}
+        if not os.getenv("WAZUH_EXPORT_DIR", "").strip():
+            enabled_tools = enabled_tools - {"export_wazuh_alerts"}
 
         config = cls(
             MCP_HOST=os.getenv("MCP_HOST", "127.0.0.1"),

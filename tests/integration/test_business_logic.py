@@ -762,8 +762,9 @@ class TestToolScopeMapping:
             "wazuh_restore_file",
             "wazuh_firewall_allow",
             "wazuh_host_allow",
-            # Not an action on Wazuh: writes a rule draft to the server's staging directory
+            # Not actions on Wazuh: they write a file to a directory on the server
             "save_sigma_rule",
+            "export_wazuh_alerts",
         }
         assert WRITE_SCOPE_TOOLS == expected_write
 

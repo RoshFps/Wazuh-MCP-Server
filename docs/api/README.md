@@ -10,7 +10,7 @@ Supported Wazuh versions: 4.8.0 – 4.14.12 and 5.0.0. Where a tool behaves diff
 
 | Page | Toolset(s) | Tools |
 |------|-----------|-------|
-| [Alerts](alerts.md) | `alerts` | 6 |
+| [Alerts](alerts.md) | `alerts` | 7 |
 | [Agents](agents.md) | `agents` | 12 |
 | [Vulnerabilities](vulnerabilities.md) | `vulnerabilities` | 5 |
 | [Security analysis](security-analysis.md) | `analysis`, `web_search`, `threat_intel` | 16 |
@@ -59,6 +59,7 @@ Scope `read` means the tool needs the `wazuh:read` scope; `write` means it needs
 | `draft_sigma_rule` | read | Indexer | [security-analysis](security-analysis.md#draft_sigma_rule) |
 | `test_sigma_rule` | read | Indexer | [security-analysis](security-analysis.md#test_sigma_rule) |
 | `save_sigma_rule` | write | The server's staging directory | [security-analysis](security-analysis.md#save_sigma_rule) |
+| `export_wazuh_alerts` | write | Indexer, to the server's export directory | [alerts](alerts.md#export_wazuh_alerts) |
 | `check_ioc_reputation` | read | Indexer | [security-analysis](security-analysis.md#check_ioc_reputation) |
 | `lookup_threat_intel` | read | VirusTotal, AbuseIPDB, GreyNoise, OTX, NetAPI, ThreatFox, URLhaus, CrowdSec, your MISP (opt-in) | [security-analysis](security-analysis.md#lookup_threat_intel) |
 | `perform_risk_assessment` | read | Manager + Indexer | [security-analysis](security-analysis.md#perform_risk_assessment) |
