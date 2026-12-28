@@ -14,9 +14,10 @@ This is the one place where an indicator from your Wazuh data is sent to a third
   is ever reported as "clean".
 
 Providers: VirusTotal API v3 (default), AbuseIPDB API v2, GreyNoise Community API v3,
-AlienVault OTX DirectConnect API v1, and the NetAPI compromised check. Each is called over HTTPS
-with its own key (NetAPI has none); results are cached (WAZUH_THREAT_INTEL_CACHE_HOURS) to spare
-free-tier quotas.
+AlienVault OTX DirectConnect API v1, the NetAPI compromised check, abuse.ch ThreatFox and URLhaus,
+the CrowdSec CTI API, and a MISP instance of your own (MISP_URL). Each is called over HTTPS with
+its own key (NetAPI has none); results are cached (WAZUH_THREAT_INTEL_CACHE_HOURS) to spare
+free-tier quotas. The never-sent rules above apply to MISP as well, although it is yours.
 """
 
 import asyncio
@@ -37,12 +38,26 @@ from wazuh_mcp_server.config import _FALSE_TOKENS, _TRUE_TOKENS, ConfigurationEr
 logger = logging.getLogger(__name__)
 audit_logger = logging.getLogger("wazuh_mcp_server.audit")
 
-PROVIDERS = ("virustotal", "abuseipdb", "greynoise", "otx", "netapi")
+PROVIDERS = ("virustotal", "abuseipdb", "greynoise", "otx", "netapi", "threatfox", "urlhaus", "crowdsec", "misp")
 KEY_VARS = {
     "virustotal": "VIRUSTOTAL_API_KEY",
     "abuseipdb": "ABUSEIPDB_API_KEY",
     "greynoise": "GREYNOISE_API_KEY",
     "otx": "OTX_API_KEY",
+    "threatfox": "ABUSECH_AUTH_KEY",  # abuse.ch issues one key for all its platforms
+    "urlhaus": "ABUSECH_AUTH_KEY",
+    "crowdsec": "CROWDSEC_CTI_API_KEY",
+    "misp": "MISP_API_KEY",
+}
+KEY_HEADERS = {
+    "virustotal": "x-apikey",
+    "abuseipdb": "Key",
+    "greynoise": "key",
+    "otx": "X-OTX-API-KEY",
+    "threatfox": "Auth-Key",
+    "urlhaus": "Auth-Key",
+    "crowdsec": "x-api-key",
+    "misp": "Authorization",
 }
 # GreyNoise and OTX answer without a key (GreyNoise Community a few lookups a day); a key raises the
 # limits. The NetAPI check takes no key at all.
@@ -53,6 +68,9 @@ BASE_URLS = {
     "greynoise": "https://api.greynoise.io/v3",
     "otx": "https://otx.alienvault.com/api/v1",
     "netapi": "https://netapi.com/api-json/",
+    "threatfox": "https://threatfox-api.abuse.ch/api/v1/",
+    "urlhaus": "https://urlhaus-api.abuse.ch/v1",
+    "crowdsec": "https://cti.api.crowdsec.net/v2",
 }
 DEFAULT_INTERNAL_SUFFIXES = (
     "local",
@@ -82,6 +100,14 @@ NETAPI_MAX_AGE_DAYS = 90  # an indicator last listed before that gets no verdict
 NETAPI_TEXT_MAX = 100
 NETAPI_DOMAIN_MAX = 253
 
+THREATFOX_MALICIOUS_CONFIDENCE = 75  # ThreatFox's own confidence level, 0 to 100
+THREATFOX_SUSPICIOUS_CONFIDENCE = 50
+THREATFOX_MAX_AGE_DAYS = 180  # addresses and domains change hands; an older sighting is no longer "malicious"
+URLHAUS_MAX_AGE_DAYS = 90
+MISP_MAX_ATTRIBUTES = 50
+TEXT_MAX = 100  # third-party text is cut to this
+LIST_MAX = 8
+
 VERDICT_ORDER = ("malicious", "suspicious", "no_detections")
 
 
@@ -92,6 +118,8 @@ class ThreatIntel:
     keys: Dict[str, str] = field(default_factory=dict)
     cache_hours: int = DEFAULT_CACHE_HOURS
     internal_suffixes: Tuple[str, ...] = DEFAULT_INTERNAL_SUFFIXES
+    misp_url: str = ""
+    misp_verify_ssl: bool = True
     _cache: Dict[Tuple[str, str, str], Tuple[float, Dict[str, Any]]] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -115,11 +143,15 @@ class ThreatIntel:
             raise ConfigurationError("WAZUH_THREAT_INTEL_PROVIDERS lists no provider")
         keys = {p: get(var) for p, var in KEY_VARS.items() if get(var)}
         if enabled:
-            missing = [KEY_VARS[p] for p in providers if p not in keys and p not in KEY_OPTIONAL]
+            missing = list(dict.fromkeys(KEY_VARS[p] for p in providers if p not in keys and p not in KEY_OPTIONAL))
             if missing:
                 raise ConfigurationError(
                     f"WAZUH_THREAT_INTEL is on but {', '.join(missing)} is not set for the listed provider(s)"
                 )
+        misp_url = _misp_base(get("MISP_URL"))
+        if enabled and "misp" in providers and not misp_url:
+            raise ConfigurationError("WAZUH_THREAT_INTEL_PROVIDERS lists misp but MISP_URL is not set")
+        misp_verify = get("MISP_VERIFY_SSL")
         cache_raw = get("WAZUH_THREAT_INTEL_CACHE_HOURS") or str(DEFAULT_CACHE_HOURS)
         if not cache_raw.isdigit() or int(cache_raw) > 720:
             raise ConfigurationError(f"WAZUH_THREAT_INTEL_CACHE_HOURS must be 0 to 720, got '{cache_raw}'")
@@ -134,6 +166,8 @@ class ThreatIntel:
             keys=keys,
             cache_hours=int(cache_raw),
             internal_suffixes=DEFAULT_INTERNAL_SUFFIXES + extra,
+            misp_url=misp_url,
+            misp_verify_ssl=_bool("MISP_VERIFY_SSL", misp_verify) if misp_verify else True,
         )
 
     # ------------------------------------------------------------------ what may be sent
@@ -228,6 +262,10 @@ class ThreatIntel:
             "greynoise": _greynoise,
             "otx": _otx,
             "netapi": _netapi,
+            "threatfox": _threatfox,
+            "urlhaus": _urlhaus,
+            "crowdsec": _crowdsec,
+            "misp": lambda kind, indicator: _misp(self.misp_url, kind, indicator),
         }[provider]
         request = handler(indicator_type, value)
         if request is None:
@@ -236,12 +274,19 @@ class ThreatIntel:
         cached = self._cache.get(key)
         if cached and time.time() - cached[0] < self.cache_hours * 3600:
             return {**cached[1], "cached": True}
-        url, params, parse = request
+        url, params, parse, *rest = request
+        post = rest[0] if rest else None  # {"json": ...} or {"data": ...} for the providers that take a POST
+        options: Dict[str, Any] = {"timeout": REQUEST_TIMEOUT, "follow_redirects": False}
+        if provider == "misp" and not self.misp_verify_ssl:
+            options["verify"] = False
         headers = _auth_headers(provider, self.keys.get(provider))
         audit_logger.info(f"Threat intel lookup: provider={provider} type={indicator_type} indicator={value}")
         try:
-            async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=False) as client:
-                response = await client.get(url, params=params, headers=headers)
+            async with httpx.AsyncClient(**options) as client:
+                if post is None:
+                    response = await client.get(url, params=params, headers=headers)
+                else:
+                    response = await client.post(url, headers=headers, **post)
         except httpx.HTTPError as e:
             return {"status": "error", "detail": f"request failed: {type(e).__name__}"}
         result = _status_result(provider, response) or _safe_parse(parse, response)
@@ -267,15 +312,14 @@ def _auth_headers(provider: str, key: Optional[str]) -> Dict[str, str]:
     headers = {"Accept": "application/json", "User-Agent": "wazuh-mcp-server"}
     if not key:
         return headers
-    name = {"virustotal": "x-apikey", "abuseipdb": "Key", "greynoise": "key", "otx": "X-OTX-API-KEY"}[provider]
-    headers[name] = key
+    headers[KEY_HEADERS[provider]] = key
     return headers
 
 
 def _status_result(provider: str, response: httpx.Response) -> Optional[Dict[str, Any]]:
     """Results that the HTTP status alone decides (not found, quota, auth), or None."""
     status = response.status_code
-    if status == 404 and provider in ("virustotal", "greynoise", "otx"):
+    if status == 404 and provider in ("virustotal", "greynoise", "otx", "crowdsec"):
         return {"status": "not_found", "detail": f"{provider} has no record of this indicator"}
     if status == 429:
         return {"status": "rate_limited", "detail": f"{provider} quota exhausted; try later"}
@@ -291,6 +335,35 @@ def _safe_parse(parse, response: httpx.Response) -> Dict[str, Any]:
         return parse(response.json())
     except (ValueError, AttributeError, TypeError, KeyError) as e:
         return {"status": "error", "detail": f"unexpected response ({type(e).__name__})"}
+
+
+def _misp_base(url: str) -> str:
+    """MISP_URL as a base to append paths to; empty when unset."""
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        raise ConfigurationError("MISP_URL must be an https:// URL, e.g. https://misp.example.org")
+    if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
+        raise ConfigurationError(
+            "MISP_URL must not carry credentials, a query or a fragment; the key goes in MISP_API_KEY"
+        )
+    return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), "", ""))
+
+
+def _text(value: Any, limit: int = TEXT_MAX) -> Optional[str]:
+    """Third-party text: a string, cut short; None for anything else or nothing."""
+    return value[:limit] or None if isinstance(value, str) else None
+
+
+def _texts(values: Any, limit: int = LIST_MAX) -> List[str]:
+    """The distinct strings in a list a provider sent, in order, cut and capped."""
+    seen: Dict[str, None] = {}
+    for value in values if isinstance(values, list) else []:
+        text = _text(value)
+        if text:
+            seen.setdefault(text)
+    return list(seen)[:limit]
 
 
 def _hash_kind(value: str) -> Optional[str]:
@@ -537,3 +610,225 @@ def _netapi(indicator_type: str, value: str):
         return result
 
     return BASE_URLS["netapi"], {"method": "compromised-check", "value": value}, parse
+
+
+# ---------------------------------------------------------------------- abuse.ch ThreatFox
+
+
+def _threatfox(indicator_type: str, value: str):
+    if indicator_type == "hash":
+        if _hash_kind(value) not in ("md5", "sha256"):
+            return None
+        query: Dict[str, Any] = {"query": "search_hash", "hash": value}
+    else:
+        # An address is stored with its port ("203.0.113.9:443"), so it is searched as a prefix and
+        # the answers are filtered below; names and URLs are matched exactly.
+        query = {"query": "search_ioc", "search_term": value, "exact_match": indicator_type != "ip"}
+
+    def matches(entry: Dict[str, Any]) -> bool:
+        ioc = str(entry.get("ioc") or "")
+        if indicator_type == "hash":
+            return True
+        if indicator_type == "ip":
+            return ioc == value or ioc.startswith(value + ":") or ioc.startswith(f"[{value}]:")
+        return ioc.lower() == value.lower()
+
+    def parse(body: Dict[str, Any]) -> Dict[str, Any]:
+        status = body["query_status"]
+        if status == "no_result":
+            return {"status": "not_found", "detail": "ThreatFox has no indicator matching this"}
+        if status != "ok":
+            return {"status": "error", "detail": f"ThreatFox answered {_text(str(status), 40)}"}
+        if not isinstance(body["data"], list):
+            raise TypeError("data is not a list")
+        entries = [e for e in body["data"] if isinstance(e, dict) and matches(e)]
+        if not entries:
+            return {"status": "not_found", "detail": "ThreatFox has no indicator matching this"}
+        confidence = max(
+            (e.get("confidence_level") for e in entries if isinstance(e.get("confidence_level"), int)), default=0
+        )
+        dates = sorted(d for e in entries for d in (_text(e.get("first_seen")), _text(e.get("last_seen"))) if d)
+        recent = indicator_type == "hash" or any(_is_recent(d, THREATFOX_MAX_AGE_DAYS) for d in dates)
+        result: Dict[str, Any] = {
+            "status": "found",
+            "indicators": len(entries),
+            "confidence": confidence,
+            "malware": _texts([e.get("malware_printable") for e in entries]),
+            "threat_types": _texts([e.get("threat_type") for e in entries]),
+            "tags": _texts([tag for e in entries for tag in (e.get("tags") or [])]),
+            "first_seen": dates[0] if dates else None,
+            "last_seen": dates[-1] if dates else None,
+            "link": f"https://threatfox.abuse.ch/ioc/{quote(str(entries[0].get('id') or ''), safe='')}/",
+        }
+        if indicator_type == "hash":
+            result["related_indicators"] = _texts([e.get("ioc") for e in entries])
+        if confidence >= THREATFOX_MALICIOUS_CONFIDENCE and recent:
+            result.update(verdict="malicious", detail=f"listed with confidence {confidence}")
+        elif confidence >= THREATFOX_SUSPICIOUS_CONFIDENCE:
+            aged = "" if recent else f", not seen in the last {THREATFOX_MAX_AGE_DAYS} days"
+            result.update(verdict="suspicious", detail=f"listed with confidence {confidence}{aged}")
+        else:
+            result["detail"] = f"listed with low confidence ({confidence}); no verdict"
+        return result
+
+    return BASE_URLS["threatfox"], None, parse, {"json": query}
+
+
+# ---------------------------------------------------------------------- abuse.ch URLhaus
+
+
+def _urlhaus(indicator_type: str, value: str):
+    base = BASE_URLS["urlhaus"]
+    if indicator_type == "url":
+        path, form = "/url/", {"url": value}
+    elif indicator_type == "hash":
+        kind = _hash_kind(value)
+        if kind not in ("md5", "sha256"):
+            return None
+        path, form = "/payload/", {f"{kind}_hash": value}
+    else:
+        if indicator_type == "ip" and ipaddress.ip_address(value).version != 4:
+            return None  # hosts are IPv4 addresses or names
+        path, form = "/host/", {"host": value}
+
+    def parse(body: Dict[str, Any]) -> Dict[str, Any]:
+        status = body["query_status"]
+        if status == "no_results":
+            return {"status": "not_found", "detail": "URLhaus has no record of this"}
+        if status != "ok":
+            return {"status": "error", "detail": f"URLhaus answered {_text(str(status), 40)}"}
+        result: Dict[str, Any] = {"status": "found", "link": _text(body.get("urlhaus_reference"), 200)}
+        if indicator_type == "url":
+            online = body.get("url_status") == "online"
+            added, last_online = _text(body.get("date_added")), _text(body.get("last_online"))
+            result.update(
+                url_status=_text(body.get("url_status"), 20),
+                threat=_text(body.get("threat")),
+                tags=_texts(body.get("tags")),
+                date_added=added,
+                last_online=last_online,
+                payloads=len(body.get("payloads") or []),
+            )
+            if online:
+                result.update(verdict="malicious", detail="serving malware now")
+            elif any(_is_recent(d, URLHAUS_MAX_AGE_DAYS) for d in (added, last_online) if d):
+                result.update(verdict="suspicious", detail="served malware recently, offline now")
+            else:
+                result["detail"] = f"served malware more than {URLHAUS_MAX_AGE_DAYS} days ago; no verdict"
+        elif indicator_type == "hash":
+            result.update(
+                verdict="malicious",
+                detail="a payload URLhaus downloaded from a malware URL",
+                file_type=_text(body.get("file_type"), 20),
+                signature=_text(body.get("signature")),
+                first_seen=_text(body.get("firstseen")),
+                last_seen=_text(body.get("lastseen")),
+                urls=len(body.get("urls") or []),
+            )
+        else:
+            urls = [u for u in body.get("urls") or [] if isinstance(u, dict)]
+            online_count = sum(1 for u in urls if u.get("url_status") == "online")
+            result.update(
+                urls=len(urls),
+                urls_online=online_count,
+                first_seen=_text(body.get("firstseen")),
+                threats=_texts([u.get("threat") for u in urls]),
+                tags=_texts([tag for u in urls for tag in (u.get("tags") or [])]),
+            )
+            # A host is not the same as its URLs: code hosting, file sharing and CDNs are listed too
+            if online_count:
+                result.update(verdict="suspicious", detail=f"{online_count} malware URL(s) online on this host now")
+            else:
+                result["detail"] = "malware URLs were hosted here, none online now; no verdict"
+        return result
+
+    return base + path, None, parse, {"data": form}
+
+
+# ---------------------------------------------------------------------- CrowdSec CTI
+
+
+def _crowdsec(indicator_type: str, value: str):
+    if indicator_type != "ip":
+        return None
+
+    def parse(body: Dict[str, Any]) -> Dict[str, Any]:
+        reputation = _text(body.get("reputation"), 20) or "unknown"
+        history = body.get("history") if isinstance(body.get("history"), dict) else {}
+        location = body.get("location") if isinstance(body.get("location"), dict) else {}
+
+        def labels(items: Any) -> List[str]:
+            return _texts([i.get("label") or i.get("name") for i in items or [] if isinstance(i, dict)])
+
+        classifications = body.get("classifications") if isinstance(body.get("classifications"), dict) else {}
+        result: Dict[str, Any] = {
+            "status": "found",
+            "reputation": reputation,
+            "confidence": _text(body.get("confidence"), 20),
+            "behaviors": labels(body.get("behaviors")),
+            "classifications": labels(classifications.get("classifications")),
+            "false_positives": labels(classifications.get("false_positives")),
+            "background_noise": _text(body.get("background_noise"), 20),
+            "as_name": _text(body.get("as_name")),
+            "country": _text(location.get("country"), 2),
+            "first_seen": _text(history.get("first_seen"), 40),
+            "last_seen": _text(history.get("last_seen"), 40),
+            "link": f"https://app.crowdsec.net/cti/{value}",
+        }
+        if reputation == "malicious":
+            result.update(verdict="malicious", detail="reported attacking by the CrowdSec network")
+        elif reputation == "suspicious":
+            result.update(verdict="suspicious", detail="reported by the CrowdSec network, not enough for malicious")
+        elif reputation in ("safe", "benign"):
+            what = "a known legitimate service" if reputation == "safe" else "a known scanner or crawler"
+            result.update(verdict="no_detections", detail=what)
+        else:
+            result["detail"] = f"reputation {reputation}; no verdict"
+        return result
+
+    return f"{BASE_URLS['crowdsec']}/smoke/{quote(value, safe='')}", None, parse
+
+
+# ---------------------------------------------------------------------- MISP (your own instance)
+
+
+def _misp(base: str, indicator_type: str, value: str):
+    def parse(body: Dict[str, Any]) -> Dict[str, Any]:
+        listed = body["response"]["Attribute"]
+        if not isinstance(listed, list):
+            raise TypeError("Attribute is not a list")
+        attributes = [a for a in listed if isinstance(a, dict) and not a.get("deleted")]
+        if not attributes:
+            return {"status": "not_found", "detail": "your MISP has no attribute with this value"}
+        flagged = [a for a in attributes if a.get("to_ids") in (True, 1, "1")]
+        events: Dict[str, Dict[str, Any]] = {}
+        for attribute in attributes:
+            event = attribute.get("Event") if isinstance(attribute.get("Event"), dict) else {}
+            event_id = str(attribute.get("event_id") or event.get("id") or "")
+            if event_id.isdigit() and event_id not in events:
+                events[event_id] = {
+                    "id": event_id,
+                    "info": _text(event.get("info")),
+                    "link": f"{base}/events/view/{event_id}",
+                }
+        stamps = [int(a["timestamp"]) for a in attributes if str(a.get("timestamp") or "").isdigit()]
+        result: Dict[str, Any] = {
+            "status": "found",
+            "attributes": len(attributes),
+            "to_ids": len(flagged),
+            "types": _texts([a.get("type") for a in attributes]),
+            "categories": _texts([a.get("category") for a in attributes]),
+            "comments": _texts([a.get("comment") for a in attributes], 3),
+            "events": list(events.values())[:LIST_MAX],
+            "last_updated": _epoch(max(stamps)) if stamps else None,
+        }
+        if len(attributes) >= MISP_MAX_ATTRIBUTES:
+            result["truncated"] = f"only the first {MISP_MAX_ATTRIBUTES} attributes were read"
+        if flagged:
+            result.update(verdict="malicious", detail=f"{len(flagged)} attribute(s) flagged for detection (to_ids)")
+        else:
+            result["detail"] = "present as context only (no attribute is flagged for detection); no verdict"
+        return result
+
+    query = {"returnFormat": "json", "value": value, "limit": MISP_MAX_ATTRIBUTES, "page": 1}
+    return f"{base}/attributes/restSearch", None, parse, {"json": query}

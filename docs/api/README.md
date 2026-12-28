@@ -57,7 +57,7 @@ Scope `read` means the tool needs the `wazuh:read` scope; `write` means it needs
 | `detect_beaconing` | read | Indexer | [security-analysis](security-analysis.md#detect_beaconing) |
 | `run_threat_hunt` | read | Indexer | [security-analysis](security-analysis.md#run_threat_hunt) |
 | `check_ioc_reputation` | read | Indexer | [security-analysis](security-analysis.md#check_ioc_reputation) |
-| `lookup_threat_intel` | read | VirusTotal, AbuseIPDB, GreyNoise, OTX, NetAPI (opt-in) | [security-analysis](security-analysis.md#lookup_threat_intel) |
+| `lookup_threat_intel` | read | VirusTotal, AbuseIPDB, GreyNoise, OTX, NetAPI, ThreatFox, URLhaus, CrowdSec, your MISP (opt-in) | [security-analysis](security-analysis.md#lookup_threat_intel) |
 | `perform_risk_assessment` | read | Manager + Indexer | [security-analysis](security-analysis.md#perform_risk_assessment) |
 | `get_top_security_threats` | read | Indexer | [security-analysis](security-analysis.md#get_top_security_threats) |
 | `generate_security_report` | read | Manager + Indexer | [security-analysis](security-analysis.md#generate_security_report) |

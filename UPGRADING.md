@@ -23,6 +23,7 @@ The catalogue grows from 61 to 73 tools (about 57 KB). If a small model struggle
 
 - `WAZUH_API_MAX_REQUESTS_PER_MINUTE`: the limit on requests to the Wazuh Manager, separate from `RATE_LIMIT_REQUESTS`. The default is still 100 a minute.
 - `netapi` as a value in `WAZUH_THREAT_INTEL_PROVIDERS`. It needs no API key and is not used unless listed.
+- `threatfox`, `urlhaus`, `crowdsec` and `misp` as values in `WAZUH_THREAT_INTEL_PROVIDERS`, with `ABUSECH_AUTH_KEY`, `CROWDSEC_CTI_API_KEY`, and `MISP_URL`, `MISP_API_KEY`, `MISP_VERIFY_SSL`. None is used unless listed.
 - `WAZUH_MASK_OUTPUT=internal` with `WAZUH_MASK_DOMAINS`, `WAZUH_MASK_NETWORKS` and `WAZUH_MASK_KEY`: masks internal addresses, hosts, users and your domains in tool results. Off unless set.
 
 **Output.**

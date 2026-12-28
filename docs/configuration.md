@@ -365,19 +365,24 @@ With `WAZUH_VULN_INTEL=true` the server downloads both feeds whole and looks CVE
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `WAZUH_THREAT_INTEL` | `false` | Lists `lookup_threat_intel` and allows lookups |
-| `WAZUH_THREAT_INTEL_PROVIDERS` | `virustotal` | Comma-separated: `virustotal`, `abuseipdb`, `greynoise`, `otx`, `netapi`. The tool asks all of them unless the caller names a subset |
+| `WAZUH_THREAT_INTEL_PROVIDERS` | `virustotal` | Comma-separated: `virustotal`, `abuseipdb`, `greynoise`, `otx`, `netapi`, `threatfox`, `urlhaus`, `crowdsec`, `misp`. The tool asks all of them unless the caller names a subset |
 | `VIRUSTOTAL_API_KEY` | *(none)* | Required when `virustotal` is listed |
 | `ABUSEIPDB_API_KEY` | *(none)* | Required when `abuseipdb` is listed |
 | `GREYNOISE_API_KEY` | *(none)* | Optional; without it the Community API allows only a few lookups a day |
 | `OTX_API_KEY` | *(none)* | Optional; sent when set |
+| `ABUSECH_AUTH_KEY` | *(none)* | Required when `threatfox` or `urlhaus` is listed. abuse.ch issues one Auth-Key for all its platforms |
+| `CROWDSEC_CTI_API_KEY` | *(none)* | Required when `crowdsec` is listed |
+| `MISP_URL` | *(none)* | Required when `misp` is listed: the base URL of your MISP, `https://` only, e.g. `https://misp.example.org` |
+| `MISP_API_KEY` | *(none)* | Required when `misp` is listed: an auth key of a MISP user. A read-only role is enough |
+| `MISP_VERIFY_SSL` | `true` | *Strict.* `false` skips certificate verification for MISP only, for an instance with a self-signed certificate |
 | `WAZUH_THREAT_INTEL_CACHE_HOURS` | `24` | How long answers (found and not found) are kept in memory, 0 to 720. Errors and rate limits are not cached |
 | `WAZUH_THREAT_INTEL_INTERNAL_DOMAINS` | *(none)* | Extra comma-separated domain suffixes that are never sent, added to the built-in `local`, `localhost`, `localdomain`, `lan`, `home`, `home.arpa`, `internal`, `intranet`, `corp`, `private`, `arpa` |
 
 Before you turn it on:
 
 - **VirusTotal's terms.** The free public API may not be used in commercial products or business workflows; use a premium key for that. VirusTotal shares what is looked up with its community, so do not look up indicators that identify you, your customers or a live investigation you need to keep quiet.
-- **Free-tier limits.** VirusTotal public: 4 lookups a minute, 500 a day. AbuseIPDB free: 1,000 checks a day. GreyNoise Community: 50 a week with a key (business e-mail accounts only). NetAPI: 30 checks a minute and 1,000 a day per IP address, no key. The cache spares these.
-- **What is never sent.** Non-global IP addresses (private, loopback, link-local, carrier-grade NAT, documentation and other reserved ranges), single-label names and names under the internal suffixes above, and URLs whose host is one of those or that carry a user name or password. The fragment of a URL is dropped. The tool says why it sent nothing.
+- **Free-tier limits.** VirusTotal public: 4 lookups a minute, 500 a day. AbuseIPDB free: 1,000 checks a day. GreyNoise Community: 50 a week with a key (business e-mail accounts only). NetAPI: 30 checks a minute and 1,000 a day per IP address, no key. abuse.ch (ThreatFox, URLhaus): free with an account, under its fair-use terms; commercial use needs its paid plan. CrowdSec CTI: the free community key allows a small number of lookups a month. The cache spares these.
+- **What is never sent.** Non-global IP addresses (private, loopback, link-local, carrier-grade NAT, documentation and other reserved ranges), single-label names and names under the internal suffixes above, and URLs whose host is one of those or that carry a user name or password. The fragment of a URL is dropped. The tool says why it sent nothing. The same rules apply to `misp`, although the instance is yours.
 - **Audit.** Every outbound lookup is written to the audit log with the provider, type and indicator. API keys are sent only in request headers and are never logged.
 
 ## Docker Compose variables
