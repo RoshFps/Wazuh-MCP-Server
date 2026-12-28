@@ -590,6 +590,8 @@ Thanks to everyone who has contributed code, reviews, bug reports and design fee
 
 ---
 
+<sub>The README, the guides under `docs/` and the manuals in this repository were written with the help of Claude.</sub>
+
 <sub>Community-developed open-source project. Not an official Wazuh product, and not affiliated with or endorsed by Wazuh, Inc. Wazuh® is a registered trademark of Wazuh, Inc.</sub>
 
 <!-- mcp-name: io.github.alokemajumder/wazuh-mcp-server -->
