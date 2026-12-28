@@ -141,6 +141,9 @@ docker inspect wazuh-main-server --format '{{.State.Health.Status}}'
 | `wazuh_mcp_auth_attempts_total` | counter | `result` |
 | `wazuh_mcp_tool_executions_total` | counter | `tool_name`, `status` |
 | `wazuh_mcp_tool_duration_seconds` | histogram | `tool_name` |
+| `wazuh_mcp_tool_response_chars` | histogram | `tool_name` |
+| `wazuh_mcp_tool_response_truncated_total` | counter | `tool_name` |
+| `wazuh_mcp_tool_response_chars_cut_total` | counter | `tool_name` |
 | `wazuh_mcp_rate_limit_hits_total` | counter | `endpoint` |
 | `wazuh_mcp_errors_total` | counter | `error_type`, `component` |
 | `wazuh_mcp_sessions_created_total`, `wazuh_mcp_sessions_expired_total` | counter | |
@@ -150,13 +153,24 @@ docker inspect wazuh-main-server --format '{{.State.Health.Status}}'
 
 Series with labels appear only after the first matching event.
 
+`wazuh_mcp_tool_response_chars` is the size of each successful tool result in characters, measured as sent: after redaction, masking and the `MAX_TOOL_RESPONSE_CHARS` cap. It shows which tools fill the model's context; count about four characters a token. The two counters next to it say how often the cap cut a tool's result and how many characters it removed. A tool that keeps appearing there is being asked for more than fits, so narrow its queries or lower its limits. Failed calls are not measured.
+
+```promql
+# Tools by context used over the last day
+topk(10, sum by (tool_name) (increase(wazuh_mcp_tool_response_chars_sum[1d])))
+
+# Share of a tool's results that were cut
+sum by (tool_name) (rate(wazuh_mcp_tool_response_truncated_total[1h]))
+  / sum by (tool_name) (rate(wazuh_mcp_tool_response_chars_count[1h]))
+```
+
 ```bash
 curl -s http://localhost:3000/metrics | grep -E '^wazuh_mcp_(requests_total|active_connections|memory_usage_bytes)'
 ```
 
 ### Grafana dashboard
 
-[`deploy/grafana/wazuh-mcp-server.json`](../deploy/grafana/wazuh-mcp-server.json) is a Grafana dashboard for these metrics: request and error rate by endpoint, latency percentiles, tool calls, failures and durations by tool, active connections, sessions, cache hit ratio, memory against `MAX_MEMORY_MB`, CPU, authentication attempts and rate-limit rejections.
+[`deploy/grafana/wazuh-mcp-server.json`](../deploy/grafana/wazuh-mcp-server.json) is a Grafana dashboard for these metrics: request and error rate by endpoint, latency percentiles, tool calls, failures, durations, result sizes and truncation by tool, active connections, sessions, cache hit ratio, memory against `MAX_MEMORY_MB`, CPU, authentication attempts and rate-limit rejections.
 
 ![Wazuh MCP Server Grafana dashboard](assets/grafana-dashboard.png)
 

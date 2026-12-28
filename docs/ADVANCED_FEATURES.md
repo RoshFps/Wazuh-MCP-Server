@@ -182,7 +182,7 @@ A `429` carries `Retry-After`. Client IPs are taken from `X-Forwarded-For` / `X-
 
 - `/health` is a liveness probe. It returns `200` while the process is serving and does not contact Wazuh, so a SIEM outage does not restart the container.
 - `/ready` checks the Manager API, the Indexer (if configured) and memory headroom, and returns `503` when any is unhealthy. Results are cached for 5 seconds and evaluated one at a time, so frequent probes do not load the Manager. In multi-cluster mode only the environment-configured cluster is probed.
-- `/metrics` exposes Prometheus metrics, including `wazuh_mcp_requests_total`, `wazuh_mcp_request_duration_seconds`, `wazuh_mcp_tool_executions_total`, `wazuh_mcp_tool_duration_seconds`, `wazuh_mcp_auth_attempts_total`, `wazuh_mcp_rate_limit_hits_total` and `wazuh_mcp_errors_total`. It is unauthenticated; restrict it at the reverse proxy.
+- `/metrics` exposes Prometheus metrics, including `wazuh_mcp_requests_total`, `wazuh_mcp_request_duration_seconds`, `wazuh_mcp_tool_executions_total`, `wazuh_mcp_tool_duration_seconds`, `wazuh_mcp_tool_response_chars`, `wazuh_mcp_auth_attempts_total`, `wazuh_mcp_rate_limit_hits_total` and `wazuh_mcp_errors_total`. It is unauthenticated; restrict it at the reverse proxy.
 
 Every response carries `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Strict-Transport-Security` and a `Content-Security-Policy` header, and an `X-Correlation-ID` header (taken from the request's `X-Correlation-ID` or `X-Request-ID`, or generated). The same ID appears in JSON-RPC error data.
 

@@ -4087,7 +4087,7 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
     # Track tool execution for metrics
     import time as _time
 
-    from wazuh_mcp_server.monitoring import record_tool_execution
+    from wazuh_mcp_server.monitoring import record_tool_execution, record_tool_response
 
     def _mask_text(text: str) -> str:
         return output_masker.mask_text(text) if output_masker is not None else text
@@ -4105,10 +4105,12 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
         # failed_items) is appended after the body. The notice is sized first so the cap can
         # never cut it off: a truncated result must still say that it is incomplete.
         notice = _mask_text(_sanitize_output_text(completeness.notice()))
-        if len(text) + len(notice) > MAX_TOOL_RESPONSE_CHARS:
+        built = len(text) + len(notice)
+        if built > MAX_TOOL_RESPONSE_CHARS:
             notice = _mask_text(_sanitize_output_text(completeness.notice(truncated_chars=MAX_TOOL_RESPONSE_CHARS)))
             marker = "\n\n[Truncated]"
             text = text[: max(0, MAX_TOOL_RESPONSE_CHARS - len(marker) - len(notice))] + marker
+        record_tool_response(tool_name, built, len(text) + len(notice))
         return {"content": [{"type": "text", "text": text + notice}], "isError": False}
 
     def _tool_error(text: str) -> dict:
