@@ -1,6 +1,6 @@
 # Alerts
 
-Tools in the `alerts` toolset. All five read alerts from the Wazuh Indexer: `wazuh-alerts-*` on Wazuh 4.x, the `wazuh-findings-v5*` data streams on 5.x. The Manager API has no alerts endpoint. They require `WAZUH_INDEXER_HOST` and return an `isError` result when it is not set.
+Tools in the `alerts` toolset. The first five read alerts from the Wazuh Indexer: `wazuh-alerts-*` on Wazuh 4.x, the `wazuh-findings-v5*` data streams on 5.x. The Manager API has no alerts endpoint. They require `WAZUH_INDEXER_HOST` and return an `isError` result when it is not set.
 
 On 5.x the findings are returned in the 4.x shape shown below. A 5.x rule has a severity name instead of a number; `rule.level` carries the mapped level (informational 3, low 6, medium 11, high 14, critical 15) and `rule.severity` the name, and a `level` filter matches the severities at or above it. `rule.id` is a UUID, and `rule.groups` lists the rule's tags and category. The log source's own `agent` and `rule` fields, if any, are returned as `log_agent` and `log_rule`. See [Wazuh 5.x](../../WAZUH_COMPATIBILITY.md#wazuh-5x).
 
@@ -11,6 +11,7 @@ On 5.x the findings are returned in the 4.x shape shown below. A 5.x rule has a 
 | [`get_alerts_aggregated`](#get_alerts_aggregated) | Complete totals, top rules, levels and agents for a window |
 | [`analyze_alert_patterns`](#analyze_alert_patterns) | Rules firing at or above a frequency threshold |
 | [`search_security_events`](#search_security_events) | Free-text search plus structured filters |
+| [`get_fim_events`](#get_fim_events) | File integrity monitoring events: what changed, where, and who changed it |
 
 Conventions shared by all tools (argument formats, errors, compact mode, truncation, GCF) are described in the [tool reference overview](README.md).
 
@@ -307,3 +308,90 @@ Security Events:
   "_warning": "Results may be truncated (4231 items returned, limit was 1). Use more specific filters (time_range, agent_id, rule_id, level) or increase limit for complete results."
 }
 ```
+
+## get_fim_events
+
+File integrity monitoring (FIM) events: files and Windows registry keys that were added, modified or deleted on the paths the agents monitor. One call returns counts over every match and the newest events, so "what changed under `/etc` on the web servers last night" or "where else did a file with this hash appear" needs one request. All filters are combined with AND.
+
+- **Scope:** `wazuh:read`
+- **Data source:** Indexer. Wazuh 4.8 to 4.14: alerts in `wazuh-alerts-*` that carry `syscheck.path`. Wazuh 5.x: the `wazuh-events-v5*` data streams, `event.dataset: wazuh.fim`
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `agent_id` | string | no | none | Agent ID, exact match |
+| `path` | string | no | none | Exact file or registry path, at most 512 printable characters |
+| `path_prefix` | string | no | none | Paths that start with this text, case-insensitive, e.g. `/etc/` |
+| `path_contains` | string | no | none | Paths that contain this text, case-insensitive |
+| `event` | string | no | none | `added`, `modified` or `deleted` |
+| `changed_attribute` | string | no | none | Only changes to this attribute; letters, digits, `.` and `_` |
+| `sha256` | string | no | none | 64 hexadecimal characters |
+| `time_range` | string | no | `24h` | `1h`, `6h`, `12h`, `24h`, `7d`, `30d`. Ignored when `start` is given |
+| `start` | string | no | none | ISO 8601 or date math, e.g. `now-3d` |
+| `end` | string | no | `now` | ISO 8601 or date math |
+| `limit` | integer | no | `50` | 1 to 500 events |
+| `offset` | integer | no | `0` | Events to skip. `offset + limit` cannot pass 10,000 |
+| `include_diff` | boolean | no | `false` | Add the text diff of a changed file, cut at 2,000 characters |
+
+`*` and `?` in a path are matched as those characters, not as wildcards.
+
+`changed_attribute` takes the name the Wazuh version uses. On 4.x: `size`, `permission`, `uid`, `gid`, `user_name`, `group_name`, `mtime`, `inode`, `md5`, `sha1`, `sha256`, `attributes`. On 5.x it is a field name such as `file.size` or `file.hash.sha256`. `summary.changed_attributes` in any result shows the names in use.
+
+`sha256` matches the hash after a change, and on 4.x also the hash before it.
+
+### Example call
+
+```json
+{
+  "name": "get_fim_events",
+  "arguments": { "path_prefix": "/etc/", "event": "modified", "time_range": "7d", "limit": 1 }
+}
+```
+
+### Example result
+
+```json
+{
+  "data": {
+    "wazuh_major_version": 4,
+    "index": "wazuh-alerts-*",
+    "window": { "start": "now-7d", "end": "now" },
+    "filters": { "path_prefix": "/etc/", "event": "modified" },
+    "total_matches": 37,
+    "summary": {
+      "by_event": { "modified": 37 },
+      "agents_with_changes": 4,
+      "paths_changed": 9,
+      "top_agents": [{ "agent_id": "001", "agent_name": "web-1", "events": 21 }],
+      "top_paths": [{ "path": "/etc/passwd", "events": 6 }],
+      "changed_attributes": { "mtime": 37, "sha256": 31, "size": 28 }
+    },
+    "page": { "returned": 1, "offset": 0, "has_more": true, "next_offset": 1 },
+    "events": [
+      {
+        "timestamp": "2026-12-28T01:00:00.000+0000",
+        "agent_id": "001",
+        "agent_name": "web-1",
+        "path": "/etc/passwd",
+        "event": "modified",
+        "mode": "whodata",
+        "changed_attributes": ["size", "mtime", "sha256"],
+        "before": { "size": 100, "sha256": "aaaa..." },
+        "after": { "size": 120, "owner": "root", "sha256": "bbbb..." },
+        "who": { "user": "root", "process": "/usr/bin/vim", "process_id": "991" },
+        "rule": { "id": "550", "level": 7, "description": "Integrity checksum changed." }
+      }
+    ]
+  }
+}
+```
+
+### Notes
+
+- `summary` counts every match in the window, not only the events listed. `top_agents` and `top_paths` hold the ten largest.
+- `who` is present only where the agent collects who-data (`whodata="yes"` on the monitored directory, with auditd or eBPF on Linux and the audit policy on Windows).
+- `diff` is present only where the directory is monitored with `report_changes="yes"`.
+- A registry event has the key in `path` and, for a value, its name in `value_name`.
+- Wazuh 5.x events hold the values after a change, so they have no `before`, and no `rule`: the event is recorded whether or not a rule matched it. On 5.x, `top_paths` and `paths_changed` count file paths only.
+- No match means no monitored path changed. FIM only watches the directories configured in each agent's `<syscheck>` section, so it says nothing about files outside them.

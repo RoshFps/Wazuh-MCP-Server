@@ -38,6 +38,8 @@ from wazuh_mcp_server.auth import create_access_token
 from wazuh_mcp_server.config import WazuhConfig, get_config, validate_positive_int
 from wazuh_mcp_server.entity_timeline import build_timeline as build_entity_timeline
 from wazuh_mcp_server.entity_timeline import clean_entity
+from wazuh_mcp_server.fim_events import MAX_WINDOW as FIM_MAX_WINDOW
+from wazuh_mcp_server.fim_events import search_fim_events
 from wazuh_mcp_server.gcf_format import render_result
 from wazuh_mcp_server.index_schema import check_index_schema
 from wazuh_mcp_server.monitoring import ACTIVE_CONNECTIONS, setup_monitoring_middleware
@@ -2085,6 +2087,20 @@ def _inventory_number(arguments: Dict[str, Any], name: str, max_val: int = 2**32
     return validate_limit(arguments.get(name), min_val=0, max_val=max_val, param_name=name)
 
 
+_SHA256 = _re.compile(r"[A-Fa-f0-9]{64}")
+_FIM_ATTRIBUTE = _re.compile(r"[A-Za-z0-9_.]{1,64}")
+
+
+def _fim_path(arguments: Dict[str, Any], name: str) -> Optional[str]:
+    """A file or registry path, or part of one. Matched literally, so any printable text is safe."""
+    value = arguments.get(name)
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or len(value) > 512 or not value.isprintable() or not value.strip():
+        raise ToolValidationError(name, "must be at most 512 printable characters", "Provide e.g. /etc/passwd")
+    return value
+
+
 def _inventory_offset(arguments: Dict[str, Any]) -> int:
     return validate_limit(
         arguments.get("offset"), min_val=0, max_val=MAX_INVENTORY_OFFSET, default=0, param_name="offset"
@@ -2133,6 +2149,7 @@ READ_SCOPE_TOOLS = frozenset(
         "get_alerts_aggregated",
         "analyze_alert_patterns",
         "search_security_events",
+        "get_fim_events",
         "get_wazuh_agents",
         "get_wazuh_running_agents",
         "check_agent_health",
@@ -2450,6 +2467,59 @@ async def handle_tools_list(params: Dict[str, Any], session: MCPSession) -> Dict
                     },
                 },
                 "required": ["query"],
+            },
+        },
+        {
+            "name": "get_fim_events",
+            "description": (
+                "File integrity monitoring (FIM) events: files and Windows registry keys that were added, modified "
+                "or deleted on monitored paths. Filter by agent, path (exact, prefix or part), event type, changed "
+                "attribute or SHA-256 (finds every agent where a file with that hash appeared). Returns counts over "
+                "all matches (by event, agent and path) and the newest events with the values before and after the "
+                "change and, where who-data is on, the user and process that made it. Requires WAZUH_INDEXER_HOST"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "agent_id": {"type": "string", "description": "Only this agent (e.g. 001)"},
+                    "path": {"type": "string", "description": "Exact file or registry path"},
+                    "path_prefix": {
+                        "type": "string",
+                        "description": "Paths starting with this, case-insensitive (e.g. /etc/ or C:\\Windows\\System32)",
+                    },
+                    "path_contains": {"type": "string", "description": "Paths containing this, case-insensitive"},
+                    "event": {"type": "string", "enum": ["added", "modified", "deleted"]},
+                    "changed_attribute": {
+                        "type": "string",
+                        "description": (
+                            "Only changes to this attribute. Wazuh 4.x names: size, permission, uid, gid, user_name, "
+                            "group_name, mtime, inode, md5, sha1, sha256. Wazuh 5.x: a field name such as "
+                            "file.hash.sha256"
+                        ),
+                    },
+                    "sha256": {"type": "string", "description": "SHA-256 of the file after (4.x: or before) a change"},
+                    "time_range": {
+                        "type": "string",
+                        "enum": ["1h", "6h", "12h", "24h", "7d", "30d"],
+                        "default": "24h",
+                        "description": "Window ending now. Ignored when start is given",
+                    },
+                    "start": {"type": "string", "description": "Window start, ISO 8601 or date math (e.g. now-3d)"},
+                    "end": {"type": "string", "description": "Window end (default now)"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
+                    "offset": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "default": 0,
+                        "description": "Events to skip (page.next_offset of the previous call)",
+                    },
+                    "include_diff": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "Include the text diff of a changed file where the agent reports one",
+                    },
+                },
+                "required": [],
             },
         },
         # Agent Management Tools (6 tools)
@@ -4140,6 +4210,50 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
             return _tool_result(f"Vulnerability Pipeline:\n{json.dumps(result, indent=2, default=str)}")
 
         # Security Analysis Tools
+        elif tool_name == "get_fim_events":
+            agent_id = validate_agent_id(arguments.get("agent_id"))
+            event = arguments.get("event")
+            if event is not None and event not in ("added", "modified", "deleted"):
+                raise ToolValidationError("event", f"invalid value '{event}'", "Use added, modified or deleted")
+            changed = arguments.get("changed_attribute") or None
+            if changed is not None and not (isinstance(changed, str) and _FIM_ATTRIBUTE.fullmatch(changed)):
+                raise ToolValidationError(
+                    "changed_attribute", "must be an attribute name of letters, digits, . and _", "Provide e.g. sha256"
+                )
+            sha256 = arguments.get("sha256") or None
+            if sha256 is not None:
+                if not (isinstance(sha256, str) and _SHA256.fullmatch(sha256.strip())):
+                    raise ToolValidationError("sha256", "must be 64 hexadecimal characters", "Provide a SHA-256 hash")
+                sha256 = sha256.strip().lower()
+            start = validate_timestamp(arguments.get("start"), param_name="start")
+            end = validate_timestamp(arguments.get("end"), param_name="end") or "now"
+            if not start:
+                start = f"now-{_TIME_RANGE_MATH[validate_time_range(arguments.get('time_range'))]}"
+            limit = validate_limit(arguments.get("limit"), min_val=1, max_val=500, default=50)
+            offset = validate_limit(
+                arguments.get("offset"), min_val=0, max_val=FIM_MAX_WINDOW - limit, default=0, param_name="offset"
+            )
+            include_diff = validate_boolean(arguments.get("include_diff"), default=False, param_name="include_diff")
+            if getattr(wazuh_client, "_indexer_client", None) is None:
+                raise IndexerNotConfiguredError()
+            result = await search_fim_events(
+                wazuh_client,
+                start,
+                end,
+                agent_id=agent_id,
+                path=_fim_path(arguments, "path"),
+                path_prefix=_fim_path(arguments, "path_prefix"),
+                path_contains=_fim_path(arguments, "path_contains"),
+                event=event,
+                changed_attribute=changed,
+                sha256=sha256,
+                limit=limit,
+                offset=offset,
+                include_diff=include_diff,
+            )
+            _success = True
+            return _tool_result(f"FIM Events:\n{json.dumps(result, indent=2, default=str)}")
+
         elif tool_name == "get_entity_timeline":
             entity_type, value = clean_entity(arguments.get("entity_type"), arguments.get("value"))
             start = validate_timestamp(arguments.get("start"), param_name="start")
