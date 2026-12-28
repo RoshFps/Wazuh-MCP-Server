@@ -72,22 +72,31 @@ jobs:
                   _existing = _f.read()
               _m = _re.search(r'<!-- CONTRIBUTORS-START -->(.*?)<!-- CONTRIBUTORS-END -->', _existing, _re.DOTALL)
               if _m:
-                  for _line in _m.group(1).splitlines():
-                      _lm = _re.search(r'\[@([A-Za-z0-9_-]+)\]', _line)
-                      if not _lm:
-                          continue
-                      _login = _lm.group(1)
-                      if _login in BOTS:
-                          continue
-                      if 'Code' in _line:
-                          contributors[_login].add('code')
-                      if 'Issues' in _line:
-                          contributors[_login].add('issues')
-                      if 'PRs' in _line or 'Pull' in _line:
-                          contributors[_login].add('prs')
-                      if 'Discussions' in _line:
-                          contributors[_login].add('discussions')
-                      contributors[_login]  # ensure present even if no badge parsed
+                      # Grid cells: <a href="https://github.com/login" title="Code, PRs">
+                      for _login, _title in _re.findall(r'href="https://github\.com/([A-Za-z0-9_-]+)" title="([^"]*)"', _m.group(1)):
+                          if _login in BOTS:
+                              continue
+                          contributors[_login]  # present even with an empty title
+                          for _key, _word in (('code', 'Code'), ('issues', 'Issues'), ('prs', 'PRs'), ('discussions', 'Discussions')):
+                              if _word in _title:
+                                  contributors[_login].add(_key)
+                      # Rows of the table this section used before the grid
+                      for _line in _m.group(1).splitlines():
+                          _lm = _re.search(r'\[@([A-Za-z0-9_-]+)\]', _line)
+                          if not _lm:
+                              continue
+                          _login = _lm.group(1)
+                          if _login in BOTS:
+                              continue
+                          if 'Code' in _line:
+                              contributors[_login].add('code')
+                          if 'Issues' in _line:
+                              contributors[_login].add('issues')
+                          if 'PRs' in _line or 'Pull' in _line:
+                              contributors[_login].add('prs')
+                          if 'Discussions' in _line:
+                              contributors[_login].add('discussions')
+                          contributors[_login]
           except Exception as _e:
               print(f"Could not seed from existing README: {_e}")
 
@@ -181,34 +190,20 @@ jobs:
 
           sorted_contributors = sorted(contributors.items(), key=sort_key)
 
-          # Generate markdown table
-          rows = []
+          # Generate the grid: avatar and linked username, seven to a row. What each person
+          # contributed is kept in the link's title, which is also what the next run reads back.
+          LABELS = [('code', 'Code'), ('issues', 'Issues'), ('prs', 'PRs'), ('discussions', 'Discussions')]
+          PER_ROW = 7
+          cells = []
           for login, types in sorted_contributors:
-              badges = []
-              if 'code' in types:
-                  badges.append('💻 Code')
-              if 'issues' in types:
-                  badges.append('🐛 Issues')
-              if 'prs' in types:
-                  badges.append('🔀 PRs')
-              if 'discussions' in types:
-                  badges.append('💬 Discussions')
-
-              row = f'| <img src="https://github.com/{login}.png" width="40" height="40" style="border-radius: 50%"/> | [@{login}](https://github.com/{login}) | {", ".join(badges)} |'
-              rows.append(row)
-
-          # Create the contributors section
-          contributors_md = """### Contributors
-
-          | Avatar | Username | Contributions |
-          |--------|----------|---------------|
-          """ + '\n'.join(rows) + """
-
-          **Legend:** 💻 Code · 🐛 Issues · 🔀 Pull Requests · 💬 Discussions
-          """
-
-          # Clean up indentation
-          contributors_md = '\n'.join(line.strip() for line in contributors_md.strip().split('\n'))
+              title = ', '.join(label for key, label in LABELS if key in types)
+              cells.append(
+                  f'<td align="center"><a href="https://github.com/{login}" title="{title}">'
+                  f'<img src="https://github.com/{login}.png?size=96" width="48" height="48" alt=""><br>'
+                  f'<sub>@{login}</sub></a></td>'
+              )
+          rows = ['<tr>\n' + '\n'.join(cells[i:i + PER_ROW]) + '\n</tr>' for i in range(0, len(cells), PER_ROW)]
+          contributors_md = '### Contributors\n\n<table>\n' + '\n'.join(rows) + '\n</table>'
 
           # Read README
           with open('README.md', 'r') as f:

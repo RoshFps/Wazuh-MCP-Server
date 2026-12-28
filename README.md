@@ -479,36 +479,70 @@ See [CONTRIBUTING.md](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/mai
 
 ## Acknowledgments
 
-Thanks to everyone who has contributed code, reviews, bug reports and design feedback. See also [ACKNOWLEDGMENTS.md](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/ACKNOWLEDGMENTS.md).
+Thanks to everyone who has contributed code, reviews, ideas and bug reports. What each person did is in [ACKNOWLEDGMENTS.md](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/ACKNOWLEDGMENTS.md).
 
-**Code and pull requests**
-
-- <img src="https://github.com/andrzej-piotrowski-pl.png?size=48" width="24" height="24" alt=""> [@andrzej-piotrowski-pl](https://github.com/andrzej-piotrowski-pl) — ISO 27001:2022 compliance tools: Annex A control mapping, domain scoring, gap analysis (#74)
-- <img src="https://github.com/blackwell-systems.png?size=48" width="24" height="24" alt=""> [@blackwell-systems](https://github.com/blackwell-systems) — opt-in GCF response encoding for record tools (#102, #104)
-- <img src="https://github.com/lucascruzb.png?size=48" width="24" height="24" alt=""> [@lucascruzb](https://github.com/lucascruzb) — period-wide alert aggregation via scroll, the basis of `get_alerts_aggregated` (#79)
-- <img src="https://github.com/kanylbullen.png?size=48" width="24" height="24" alt=""> [@kanylbullen](https://github.com/kanylbullen) — compact output mode for token-efficient responses (#65)
-- <img src="https://github.com/mouse-value-add.png?size=48" width="24" height="24" alt=""> [@mouse-value-add](https://github.com/mouse-value-add) — optional You.com web-search context (#85)
-- <img src="https://github.com/DrRSatzteil.png?size=48" width="24" height="24" alt=""> [@DrRSatzteil](https://github.com/DrRSatzteil) — `tools/list` pagination fix (#70)
-- <img src="https://github.com/SiM22.png?size=48" width="24" height="24" alt=""> [@SiM22](https://github.com/SiM22) — MCP 2025-06-18 support for Windsurf compatibility (#66)
-- <img src="https://github.com/aiunmukto.png?size=48" width="24" height="24" alt=""> [@aiunmukto](https://github.com/aiunmukto) — `.env.example` (#12), an early CI workflow and the Glama registry listing
-- <img src="https://github.com/Karibusan.png?size=48" width="24" height="24" alt=""> [@Karibusan](https://github.com/Karibusan) — dependency fixes (#38)
-- <img src="https://github.com/lwsinclair.png?size=48" width="24" height="24" alt=""> [@lwsinclair](https://github.com/lwsinclair) — MseeP.ai listing (#9)
-- <img src="https://github.com/markeclaudio.png?size=48" width="24" height="24" alt=""> [@markeclaudio](https://github.com/markeclaudio) — OpenID Connect sign-in (#123), active-response guard-rails (#124, #125), session-store bounds (#126), Manager TLS verification by default (#127), operational endpoints limited to listed hosts (#141)
-- <img src="https://github.com/firstof9.png?size=48" width="24" height="24" alt=""> [@firstof9](https://github.com/firstof9) — Wazuh 5.x support: the version setting, auto-detection from the Manager and the first WCS Indexer routing (#163, carried into #164)
-- <img src="https://github.com/MilkyWay88.png?size=48" width="24" height="24" alt=""> [@MilkyWay88](https://github.com/MilkyWay88) and <img src="https://github.com/taylorwalton.png?size=48" width="24" height="24" alt=""> [@taylorwalton](https://github.com/taylorwalton) — early pull requests on configuration, logging and packaging
-
-**Ideas and feature requests**
-
-- <img src="https://github.com/matveevandrey.png?size=48" width="24" height="24" alt=""> [@matveevandrey](https://github.com/matveevandrey) — proposed `get_agent_packages`: checking the installed version of a package on an agent against an advisory (#161), and `search_installed_software`: the same question across the fleet (#173)
-- <img src="https://github.com/TimurSubasic.png?size=48" width="24" height="24" alt=""> [@TimurSubasic](https://github.com/TimurSubasic) — multi-cluster support through OpenSearch Cross-Cluster Search (#77)
-- <img src="https://github.com/lollko.png?size=48" width="24" height="24" alt=""> [@lollko](https://github.com/lollko) — aggregated vulnerability results for large fleets (#155), and the bug reports behind the 5.1.0 search and standalone-Manager fixes (#153, #154)
-- <img src="https://github.com/yatuk.png?size=48" width="24" height="24" alt=""> [@yatuk](https://github.com/yatuk) — rule-group filtering for alert queries (#86)
-- <img src="https://github.com/kanylbullen.png?size=48" width="24" height="24" alt=""> [@kanylbullen](https://github.com/kanylbullen) — the compact output mode request (#64), implemented in #65
-- <img src="https://github.com/andreaconsadoriw.png?size=48" width="24" height="24" alt=""> [@andreaconsadoriw](https://github.com/andreaconsadoriw) — Streamable HTTP transport and n8n client compatibility (#57, #59)
-
-**Bug reports and discussions**
-
-<img src="https://github.com/4lexk.png?size=48" width="24" height="24" alt=""> [@4lexk](https://github.com/4lexk), <img src="https://github.com/bl4ck5w4n07.png?size=48" width="24" height="24" alt=""> [@bl4ck5w4n07](https://github.com/bl4ck5w4n07), <img src="https://github.com/cbassonbgroup.png?size=48" width="24" height="24" alt=""> [@cbassonbgroup](https://github.com/cbassonbgroup), <img src="https://github.com/cristi0204.png?size=48" width="24" height="24" alt=""> [@cristi0204](https://github.com/cristi0204), <img src="https://github.com/cybersentinel-06.png?size=48" width="24" height="24" alt=""> [@cybersentinel-06](https://github.com/cybersentinel-06), <img src="https://github.com/daod-arshad.png?size=48" width="24" height="24" alt=""> [@daod-arshad](https://github.com/daod-arshad), <img src="https://github.com/gnix45.png?size=48" width="24" height="24" alt=""> [@gnix45](https://github.com/gnix45), <img src="https://github.com/hackdefendr.png?size=48" width="24" height="24" alt=""> [@hackdefendr](https://github.com/hackdefendr), <img src="https://github.com/InteraxisCA.png?size=48" width="24" height="24" alt=""> [@InteraxisCA](https://github.com/InteraxisCA), <img src="https://github.com/Intrudr-Sec.png?size=48" width="24" height="24" alt=""> [@Intrudr-Sec](https://github.com/Intrudr-Sec), <img src="https://github.com/khangcnttspkt.png?size=48" width="24" height="24" alt=""> [@khangcnttspkt](https://github.com/khangcnttspkt), <img src="https://github.com/korsakul-wq.png?size=48" width="24" height="24" alt=""> [@korsakul-wq](https://github.com/korsakul-wq), <img src="https://github.com/mamema.png?size=48" width="24" height="24" alt=""> [@mamema](https://github.com/mamema), <img src="https://github.com/marcolinux46.png?size=48" width="24" height="24" alt=""> [@marcolinux46](https://github.com/marcolinux46), <img src="https://github.com/matveevandrey.png?size=48" width="24" height="24" alt=""> [@matveevandrey](https://github.com/matveevandrey), <img src="https://github.com/melmasry1987.png?size=48" width="24" height="24" alt=""> [@melmasry1987](https://github.com/melmasry1987), <img src="https://github.com/N0zz.png?size=48" width="24" height="24" alt=""> [@N0zz](https://github.com/N0zz), <img src="https://github.com/naudski.png?size=48" width="24" height="24" alt=""> [@naudski](https://github.com/naudski), <img src="https://github.com/nikopuf.png?size=48" width="24" height="24" alt=""> [@nikopuf](https://github.com/nikopuf), <img src="https://github.com/punkpeye.png?size=48" width="24" height="24" alt=""> [@punkpeye](https://github.com/punkpeye), <img src="https://github.com/reflectme-source.png?size=48" width="24" height="24" alt=""> [@reflectme-source](https://github.com/reflectme-source), <img src="https://github.com/siddhesh-001.png?size=48" width="24" height="24" alt=""> [@siddhesh-001](https://github.com/siddhesh-001), <img src="https://github.com/SurakshithDT.png?size=48" width="24" height="24" alt=""> [@SurakshithDT](https://github.com/SurakshithDT), <img src="https://github.com/tonyliu9189.png?size=48" width="24" height="24" alt=""> [@tonyliu9189](https://github.com/tonyliu9189), <img src="https://github.com/Uberkarhu.png?size=48" width="24" height="24" alt=""> [@Uberkarhu](https://github.com/Uberkarhu), <img src="https://github.com/Vasanth120v.png?size=48" width="24" height="24" alt=""> [@Vasanth120v](https://github.com/Vasanth120v), <img src="https://github.com/Vsg0mes.png?size=48" width="24" height="24" alt=""> [@Vsg0mes](https://github.com/Vsg0mes), <img src="https://github.com/wqfh.png?size=48" width="24" height="24" alt=""> [@wqfh](https://github.com/wqfh)
+<table>
+<tr>
+<td align="center"><a href="https://github.com/andrzej-piotrowski-pl"><img src="https://github.com/andrzej-piotrowski-pl.png?size=96" width="48" height="48" alt=""><br><sub>@andrzej-piotrowski-pl</sub></a></td>
+<td align="center"><a href="https://github.com/blackwell-systems"><img src="https://github.com/blackwell-systems.png?size=96" width="48" height="48" alt=""><br><sub>@blackwell-systems</sub></a></td>
+<td align="center"><a href="https://github.com/lucascruzb"><img src="https://github.com/lucascruzb.png?size=96" width="48" height="48" alt=""><br><sub>@lucascruzb</sub></a></td>
+<td align="center"><a href="https://github.com/kanylbullen"><img src="https://github.com/kanylbullen.png?size=96" width="48" height="48" alt=""><br><sub>@kanylbullen</sub></a></td>
+<td align="center"><a href="https://github.com/mouse-value-add"><img src="https://github.com/mouse-value-add.png?size=96" width="48" height="48" alt=""><br><sub>@mouse-value-add</sub></a></td>
+<td align="center"><a href="https://github.com/DrRSatzteil"><img src="https://github.com/DrRSatzteil.png?size=96" width="48" height="48" alt=""><br><sub>@DrRSatzteil</sub></a></td>
+<td align="center"><a href="https://github.com/SiM22"><img src="https://github.com/SiM22.png?size=96" width="48" height="48" alt=""><br><sub>@SiM22</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/aiunmukto"><img src="https://github.com/aiunmukto.png?size=96" width="48" height="48" alt=""><br><sub>@aiunmukto</sub></a></td>
+<td align="center"><a href="https://github.com/Karibusan"><img src="https://github.com/Karibusan.png?size=96" width="48" height="48" alt=""><br><sub>@Karibusan</sub></a></td>
+<td align="center"><a href="https://github.com/lwsinclair"><img src="https://github.com/lwsinclair.png?size=96" width="48" height="48" alt=""><br><sub>@lwsinclair</sub></a></td>
+<td align="center"><a href="https://github.com/markeclaudio"><img src="https://github.com/markeclaudio.png?size=96" width="48" height="48" alt=""><br><sub>@markeclaudio</sub></a></td>
+<td align="center"><a href="https://github.com/firstof9"><img src="https://github.com/firstof9.png?size=96" width="48" height="48" alt=""><br><sub>@firstof9</sub></a></td>
+<td align="center"><a href="https://github.com/MilkyWay88"><img src="https://github.com/MilkyWay88.png?size=96" width="48" height="48" alt=""><br><sub>@MilkyWay88</sub></a></td>
+<td align="center"><a href="https://github.com/taylorwalton"><img src="https://github.com/taylorwalton.png?size=96" width="48" height="48" alt=""><br><sub>@taylorwalton</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/matveevandrey"><img src="https://github.com/matveevandrey.png?size=96" width="48" height="48" alt=""><br><sub>@matveevandrey</sub></a></td>
+<td align="center"><a href="https://github.com/TimurSubasic"><img src="https://github.com/TimurSubasic.png?size=96" width="48" height="48" alt=""><br><sub>@TimurSubasic</sub></a></td>
+<td align="center"><a href="https://github.com/lollko"><img src="https://github.com/lollko.png?size=96" width="48" height="48" alt=""><br><sub>@lollko</sub></a></td>
+<td align="center"><a href="https://github.com/yatuk"><img src="https://github.com/yatuk.png?size=96" width="48" height="48" alt=""><br><sub>@yatuk</sub></a></td>
+<td align="center"><a href="https://github.com/andreaconsadoriw"><img src="https://github.com/andreaconsadoriw.png?size=96" width="48" height="48" alt=""><br><sub>@andreaconsadoriw</sub></a></td>
+<td align="center"><a href="https://github.com/4lexk"><img src="https://github.com/4lexk.png?size=96" width="48" height="48" alt=""><br><sub>@4lexk</sub></a></td>
+<td align="center"><a href="https://github.com/bl4ck5w4n07"><img src="https://github.com/bl4ck5w4n07.png?size=96" width="48" height="48" alt=""><br><sub>@bl4ck5w4n07</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/cbassonbgroup"><img src="https://github.com/cbassonbgroup.png?size=96" width="48" height="48" alt=""><br><sub>@cbassonbgroup</sub></a></td>
+<td align="center"><a href="https://github.com/cristi0204"><img src="https://github.com/cristi0204.png?size=96" width="48" height="48" alt=""><br><sub>@cristi0204</sub></a></td>
+<td align="center"><a href="https://github.com/cybersentinel-06"><img src="https://github.com/cybersentinel-06.png?size=96" width="48" height="48" alt=""><br><sub>@cybersentinel-06</sub></a></td>
+<td align="center"><a href="https://github.com/daod-arshad"><img src="https://github.com/daod-arshad.png?size=96" width="48" height="48" alt=""><br><sub>@daod-arshad</sub></a></td>
+<td align="center"><a href="https://github.com/gnix45"><img src="https://github.com/gnix45.png?size=96" width="48" height="48" alt=""><br><sub>@gnix45</sub></a></td>
+<td align="center"><a href="https://github.com/hackdefendr"><img src="https://github.com/hackdefendr.png?size=96" width="48" height="48" alt=""><br><sub>@hackdefendr</sub></a></td>
+<td align="center"><a href="https://github.com/InteraxisCA"><img src="https://github.com/InteraxisCA.png?size=96" width="48" height="48" alt=""><br><sub>@InteraxisCA</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/Intrudr-Sec"><img src="https://github.com/Intrudr-Sec.png?size=96" width="48" height="48" alt=""><br><sub>@Intrudr-Sec</sub></a></td>
+<td align="center"><a href="https://github.com/khangcnttspkt"><img src="https://github.com/khangcnttspkt.png?size=96" width="48" height="48" alt=""><br><sub>@khangcnttspkt</sub></a></td>
+<td align="center"><a href="https://github.com/korsakul-wq"><img src="https://github.com/korsakul-wq.png?size=96" width="48" height="48" alt=""><br><sub>@korsakul-wq</sub></a></td>
+<td align="center"><a href="https://github.com/mamema"><img src="https://github.com/mamema.png?size=96" width="48" height="48" alt=""><br><sub>@mamema</sub></a></td>
+<td align="center"><a href="https://github.com/marcolinux46"><img src="https://github.com/marcolinux46.png?size=96" width="48" height="48" alt=""><br><sub>@marcolinux46</sub></a></td>
+<td align="center"><a href="https://github.com/melmasry1987"><img src="https://github.com/melmasry1987.png?size=96" width="48" height="48" alt=""><br><sub>@melmasry1987</sub></a></td>
+<td align="center"><a href="https://github.com/N0zz"><img src="https://github.com/N0zz.png?size=96" width="48" height="48" alt=""><br><sub>@N0zz</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/naudski"><img src="https://github.com/naudski.png?size=96" width="48" height="48" alt=""><br><sub>@naudski</sub></a></td>
+<td align="center"><a href="https://github.com/nikopuf"><img src="https://github.com/nikopuf.png?size=96" width="48" height="48" alt=""><br><sub>@nikopuf</sub></a></td>
+<td align="center"><a href="https://github.com/punkpeye"><img src="https://github.com/punkpeye.png?size=96" width="48" height="48" alt=""><br><sub>@punkpeye</sub></a></td>
+<td align="center"><a href="https://github.com/reflectme-source"><img src="https://github.com/reflectme-source.png?size=96" width="48" height="48" alt=""><br><sub>@reflectme-source</sub></a></td>
+<td align="center"><a href="https://github.com/siddhesh-001"><img src="https://github.com/siddhesh-001.png?size=96" width="48" height="48" alt=""><br><sub>@siddhesh-001</sub></a></td>
+<td align="center"><a href="https://github.com/SurakshithDT"><img src="https://github.com/SurakshithDT.png?size=96" width="48" height="48" alt=""><br><sub>@SurakshithDT</sub></a></td>
+<td align="center"><a href="https://github.com/tonyliu9189"><img src="https://github.com/tonyliu9189.png?size=96" width="48" height="48" alt=""><br><sub>@tonyliu9189</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/Uberkarhu"><img src="https://github.com/Uberkarhu.png?size=96" width="48" height="48" alt=""><br><sub>@Uberkarhu</sub></a></td>
+<td align="center"><a href="https://github.com/Vasanth120v"><img src="https://github.com/Vasanth120v.png?size=96" width="48" height="48" alt=""><br><sub>@Vasanth120v</sub></a></td>
+<td align="center"><a href="https://github.com/Vsg0mes"><img src="https://github.com/Vsg0mes.png?size=96" width="48" height="48" alt=""><br><sub>@Vsg0mes</sub></a></td>
+<td align="center"><a href="https://github.com/wqfh"><img src="https://github.com/wqfh.png?size=96" width="48" height="48" alt=""><br><sub>@wqfh</sub></a></td>
+</tr>
+</table>
 
 **Built on and works with**
 
@@ -524,64 +558,78 @@ Thanks to everyone who has contributed code, reviews, bug reports and design fee
 <!-- CONTRIBUTORS-START -->
 ### Contributors
 
-| Avatar | Username | Contributions |
-|--------|----------|---------------|
-| <img src="https://github.com/alokemajumder.png" width="40" height="40" style="border-radius: 50%"/> | [@alokemajumder](https://github.com/alokemajumder) | 💻 Code, 🐛 Issues, 🔀 PRs, 💬 Discussions |
-| <img src="https://github.com/kanylbullen.png" width="40" height="40" style="border-radius: 50%"/> | [@kanylbullen](https://github.com/kanylbullen) | 💻 Code, 🐛 Issues, 🔀 PRs |
-| <img src="https://github.com/Karibusan.png" width="40" height="40" style="border-radius: 50%"/> | [@Karibusan](https://github.com/Karibusan) | 💻 Code, 🐛 Issues, 🔀 PRs |
-| <img src="https://github.com/gensecai-dev.png" width="40" height="40" style="border-radius: 50%"/> | [@gensecai-dev](https://github.com/gensecai-dev) | 💻 Code, 🔀 PRs, 💬 Discussions |
-| <img src="https://github.com/AAD0098.png" width="40" height="40" style="border-radius: 50%"/> | [@AAD0098](https://github.com/AAD0098) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/aiunmukto.png" width="40" height="40" style="border-radius: 50%"/> | [@aiunmukto](https://github.com/aiunmukto) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/alokeai.png" width="40" height="40" style="border-radius: 50%"/> | [@alokeai](https://github.com/alokeai) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/andrzej-piotrowski-pl.png" width="40" height="40" style="border-radius: 50%"/> | [@andrzej-piotrowski-pl](https://github.com/andrzej-piotrowski-pl) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/blackwell-systems.png" width="40" height="40" style="border-radius: 50%"/> | [@blackwell-systems](https://github.com/blackwell-systems) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/ebubekirrcihangirr6060.png" width="40" height="40" style="border-radius: 50%"/> | [@ebubekirrcihangirr6060](https://github.com/ebubekirrcihangirr6060) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/firstof9.png" width="40" height="40" style="border-radius: 50%"/> | [@firstof9](https://github.com/firstof9) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/lucascruzb.png" width="40" height="40" style="border-radius: 50%"/> | [@lucascruzb](https://github.com/lucascruzb) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/lwsinclair.png" width="40" height="40" style="border-radius: 50%"/> | [@lwsinclair](https://github.com/lwsinclair) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/markeclaudio.png" width="40" height="40" style="border-radius: 50%"/> | [@markeclaudio](https://github.com/markeclaudio) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/mouse-value-add.png" width="40" height="40" style="border-radius: 50%"/> | [@mouse-value-add](https://github.com/mouse-value-add) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/shreyanshverma7.png" width="40" height="40" style="border-radius: 50%"/> | [@shreyanshverma7](https://github.com/shreyanshverma7) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/SiM22.png" width="40" height="40" style="border-radius: 50%"/> | [@SiM22](https://github.com/SiM22) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/Sultanast01.png" width="40" height="40" style="border-radius: 50%"/> | [@Sultanast01](https://github.com/Sultanast01) | 💻 Code, 🔀 PRs |
-| <img src="https://github.com/DrRSatzteil.png" width="40" height="40" style="border-radius: 50%"/> | [@DrRSatzteil](https://github.com/DrRSatzteil) | 🔀 PRs |
-| <img src="https://github.com/MilkyWay88.png" width="40" height="40" style="border-radius: 50%"/> | [@MilkyWay88](https://github.com/MilkyWay88) | 🔀 PRs |
-| <img src="https://github.com/slavaolesik.png" width="40" height="40" style="border-radius: 50%"/> | [@slavaolesik](https://github.com/slavaolesik) | 🔀 PRs |
-| <img src="https://github.com/taylorwalton.png" width="40" height="40" style="border-radius: 50%"/> | [@taylorwalton](https://github.com/taylorwalton) | 🔀 PRs |
-| <img src="https://github.com/4lexk.png" width="40" height="40" style="border-radius: 50%"/> | [@4lexk](https://github.com/4lexk) | 🐛 Issues |
-| <img src="https://github.com/andreaconsadoriw.png" width="40" height="40" style="border-radius: 50%"/> | [@andreaconsadoriw](https://github.com/andreaconsadoriw) | 🐛 Issues |
-| <img src="https://github.com/cbassonbgroup.png" width="40" height="40" style="border-radius: 50%"/> | [@cbassonbgroup](https://github.com/cbassonbgroup) | 🐛 Issues |
-| <img src="https://github.com/cristi0204.png" width="40" height="40" style="border-radius: 50%"/> | [@cristi0204](https://github.com/cristi0204) | 🐛 Issues |
-| <img src="https://github.com/cybersentinel-06.png" width="40" height="40" style="border-radius: 50%"/> | [@cybersentinel-06](https://github.com/cybersentinel-06) | 🐛 Issues |
-| <img src="https://github.com/daod-arshad.png" width="40" height="40" style="border-radius: 50%"/> | [@daod-arshad](https://github.com/daod-arshad) | 🐛 Issues |
-| <img src="https://github.com/InteraxisCA.png" width="40" height="40" style="border-radius: 50%"/> | [@InteraxisCA](https://github.com/InteraxisCA) | 🐛 Issues |
-| <img src="https://github.com/Intrudr-Sec.png" width="40" height="40" style="border-radius: 50%"/> | [@Intrudr-Sec](https://github.com/Intrudr-Sec) | 🐛 Issues |
-| <img src="https://github.com/khangcnttspkt.png" width="40" height="40" style="border-radius: 50%"/> | [@khangcnttspkt](https://github.com/khangcnttspkt) | 🐛 Issues |
-| <img src="https://github.com/korsakul-wq.png" width="40" height="40" style="border-radius: 50%"/> | [@korsakul-wq](https://github.com/korsakul-wq) | 🐛 Issues |
-| <img src="https://github.com/lollko.png" width="40" height="40" style="border-radius: 50%"/> | [@lollko](https://github.com/lollko) | 🐛 Issues |
-| <img src="https://github.com/mamema.png" width="40" height="40" style="border-radius: 50%"/> | [@mamema](https://github.com/mamema) | 🐛 Issues |
-| <img src="https://github.com/marcolinux46.png" width="40" height="40" style="border-radius: 50%"/> | [@marcolinux46](https://github.com/marcolinux46) | 🐛 Issues |
-| <img src="https://github.com/matveevandrey.png" width="40" height="40" style="border-radius: 50%"/> | [@matveevandrey](https://github.com/matveevandrey) | 🐛 Issues |
-| <img src="https://github.com/N0zz.png" width="40" height="40" style="border-radius: 50%"/> | [@N0zz](https://github.com/N0zz) | 🐛 Issues |
-| <img src="https://github.com/naudski.png" width="40" height="40" style="border-radius: 50%"/> | [@naudski](https://github.com/naudski) | 🐛 Issues |
-| <img src="https://github.com/nikopuf.png" width="40" height="40" style="border-radius: 50%"/> | [@nikopuf](https://github.com/nikopuf) | 🐛 Issues |
-| <img src="https://github.com/punkpeye.png" width="40" height="40" style="border-radius: 50%"/> | [@punkpeye](https://github.com/punkpeye) | 🐛 Issues |
-| <img src="https://github.com/reflectme-source.png" width="40" height="40" style="border-radius: 50%"/> | [@reflectme-source](https://github.com/reflectme-source) | 🐛 Issues |
-| <img src="https://github.com/siddhesh-001.png" width="40" height="40" style="border-radius: 50%"/> | [@siddhesh-001](https://github.com/siddhesh-001) | 🐛 Issues |
-| <img src="https://github.com/SurakshithDT.png" width="40" height="40" style="border-radius: 50%"/> | [@SurakshithDT](https://github.com/SurakshithDT) | 🐛 Issues |
-| <img src="https://github.com/TimurSubasic.png" width="40" height="40" style="border-radius: 50%"/> | [@TimurSubasic](https://github.com/TimurSubasic) | 🐛 Issues |
-| <img src="https://github.com/tonyliu9189.png" width="40" height="40" style="border-radius: 50%"/> | [@tonyliu9189](https://github.com/tonyliu9189) | 🐛 Issues |
-| <img src="https://github.com/Uberkarhu.png" width="40" height="40" style="border-radius: 50%"/> | [@Uberkarhu](https://github.com/Uberkarhu) | 🐛 Issues |
-| <img src="https://github.com/Vsg0mes.png" width="40" height="40" style="border-radius: 50%"/> | [@Vsg0mes](https://github.com/Vsg0mes) | 🐛 Issues |
-| <img src="https://github.com/yatuk.png" width="40" height="40" style="border-radius: 50%"/> | [@yatuk](https://github.com/yatuk) | 🐛 Issues |
-| <img src="https://github.com/bl4ck5w4n07.png" width="40" height="40" style="border-radius: 50%"/> | [@bl4ck5w4n07](https://github.com/bl4ck5w4n07) | 💬 Discussions |
-| <img src="https://github.com/gnix45.png" width="40" height="40" style="border-radius: 50%"/> | [@gnix45](https://github.com/gnix45) | 💬 Discussions |
-| <img src="https://github.com/hackdefendr.png" width="40" height="40" style="border-radius: 50%"/> | [@hackdefendr](https://github.com/hackdefendr) | 💬 Discussions |
-| <img src="https://github.com/melmasry1987.png" width="40" height="40" style="border-radius: 50%"/> | [@melmasry1987](https://github.com/melmasry1987) | 💬 Discussions |
-| <img src="https://github.com/Vasanth120v.png" width="40" height="40" style="border-radius: 50%"/> | [@Vasanth120v](https://github.com/Vasanth120v) | 💬 Discussions |
-| <img src="https://github.com/wqfh.png" width="40" height="40" style="border-radius: 50%"/> | [@wqfh](https://github.com/wqfh) | 💬 Discussions |
-
-**Legend:** 💻 Code · 🐛 Issues · 🔀 Pull Requests · 💬 Discussions
+<table>
+<tr>
+<td align="center"><a href="https://github.com/alokemajumder" title="Code, Issues, PRs, Discussions"><img src="https://github.com/alokemajumder.png?size=96" width="48" height="48" alt=""><br><sub>@alokemajumder</sub></a></td>
+<td align="center"><a href="https://github.com/kanylbullen" title="Code, Issues, PRs"><img src="https://github.com/kanylbullen.png?size=96" width="48" height="48" alt=""><br><sub>@kanylbullen</sub></a></td>
+<td align="center"><a href="https://github.com/Karibusan" title="Code, Issues, PRs"><img src="https://github.com/Karibusan.png?size=96" width="48" height="48" alt=""><br><sub>@Karibusan</sub></a></td>
+<td align="center"><a href="https://github.com/gensecai-dev" title="Code, PRs, Discussions"><img src="https://github.com/gensecai-dev.png?size=96" width="48" height="48" alt=""><br><sub>@gensecai-dev</sub></a></td>
+<td align="center"><a href="https://github.com/AAD0098" title="Code, PRs"><img src="https://github.com/AAD0098.png?size=96" width="48" height="48" alt=""><br><sub>@AAD0098</sub></a></td>
+<td align="center"><a href="https://github.com/aiunmukto" title="Code, PRs"><img src="https://github.com/aiunmukto.png?size=96" width="48" height="48" alt=""><br><sub>@aiunmukto</sub></a></td>
+<td align="center"><a href="https://github.com/alokeai" title="Code, PRs"><img src="https://github.com/alokeai.png?size=96" width="48" height="48" alt=""><br><sub>@alokeai</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/andrzej-piotrowski-pl" title="Code, PRs"><img src="https://github.com/andrzej-piotrowski-pl.png?size=96" width="48" height="48" alt=""><br><sub>@andrzej-piotrowski-pl</sub></a></td>
+<td align="center"><a href="https://github.com/blackwell-systems" title="Code, PRs"><img src="https://github.com/blackwell-systems.png?size=96" width="48" height="48" alt=""><br><sub>@blackwell-systems</sub></a></td>
+<td align="center"><a href="https://github.com/ebubekirrcihangirr6060" title="Code, PRs"><img src="https://github.com/ebubekirrcihangirr6060.png?size=96" width="48" height="48" alt=""><br><sub>@ebubekirrcihangirr6060</sub></a></td>
+<td align="center"><a href="https://github.com/firstof9" title="Code, PRs"><img src="https://github.com/firstof9.png?size=96" width="48" height="48" alt=""><br><sub>@firstof9</sub></a></td>
+<td align="center"><a href="https://github.com/lucascruzb" title="Code, PRs"><img src="https://github.com/lucascruzb.png?size=96" width="48" height="48" alt=""><br><sub>@lucascruzb</sub></a></td>
+<td align="center"><a href="https://github.com/lwsinclair" title="Code, PRs"><img src="https://github.com/lwsinclair.png?size=96" width="48" height="48" alt=""><br><sub>@lwsinclair</sub></a></td>
+<td align="center"><a href="https://github.com/markeclaudio" title="Code, PRs"><img src="https://github.com/markeclaudio.png?size=96" width="48" height="48" alt=""><br><sub>@markeclaudio</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/mouse-value-add" title="Code, PRs"><img src="https://github.com/mouse-value-add.png?size=96" width="48" height="48" alt=""><br><sub>@mouse-value-add</sub></a></td>
+<td align="center"><a href="https://github.com/shreyanshverma7" title="Code, PRs"><img src="https://github.com/shreyanshverma7.png?size=96" width="48" height="48" alt=""><br><sub>@shreyanshverma7</sub></a></td>
+<td align="center"><a href="https://github.com/SiM22" title="Code, PRs"><img src="https://github.com/SiM22.png?size=96" width="48" height="48" alt=""><br><sub>@SiM22</sub></a></td>
+<td align="center"><a href="https://github.com/Sultanast01" title="Code, PRs"><img src="https://github.com/Sultanast01.png?size=96" width="48" height="48" alt=""><br><sub>@Sultanast01</sub></a></td>
+<td align="center"><a href="https://github.com/DrRSatzteil" title="PRs"><img src="https://github.com/DrRSatzteil.png?size=96" width="48" height="48" alt=""><br><sub>@DrRSatzteil</sub></a></td>
+<td align="center"><a href="https://github.com/MilkyWay88" title="PRs"><img src="https://github.com/MilkyWay88.png?size=96" width="48" height="48" alt=""><br><sub>@MilkyWay88</sub></a></td>
+<td align="center"><a href="https://github.com/slavaolesik" title="PRs"><img src="https://github.com/slavaolesik.png?size=96" width="48" height="48" alt=""><br><sub>@slavaolesik</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/taylorwalton" title="PRs"><img src="https://github.com/taylorwalton.png?size=96" width="48" height="48" alt=""><br><sub>@taylorwalton</sub></a></td>
+<td align="center"><a href="https://github.com/4lexk" title="Issues"><img src="https://github.com/4lexk.png?size=96" width="48" height="48" alt=""><br><sub>@4lexk</sub></a></td>
+<td align="center"><a href="https://github.com/andreaconsadoriw" title="Issues"><img src="https://github.com/andreaconsadoriw.png?size=96" width="48" height="48" alt=""><br><sub>@andreaconsadoriw</sub></a></td>
+<td align="center"><a href="https://github.com/cbassonbgroup" title="Issues"><img src="https://github.com/cbassonbgroup.png?size=96" width="48" height="48" alt=""><br><sub>@cbassonbgroup</sub></a></td>
+<td align="center"><a href="https://github.com/cristi0204" title="Issues"><img src="https://github.com/cristi0204.png?size=96" width="48" height="48" alt=""><br><sub>@cristi0204</sub></a></td>
+<td align="center"><a href="https://github.com/cybersentinel-06" title="Issues"><img src="https://github.com/cybersentinel-06.png?size=96" width="48" height="48" alt=""><br><sub>@cybersentinel-06</sub></a></td>
+<td align="center"><a href="https://github.com/daod-arshad" title="Issues"><img src="https://github.com/daod-arshad.png?size=96" width="48" height="48" alt=""><br><sub>@daod-arshad</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/InteraxisCA" title="Issues"><img src="https://github.com/InteraxisCA.png?size=96" width="48" height="48" alt=""><br><sub>@InteraxisCA</sub></a></td>
+<td align="center"><a href="https://github.com/Intrudr-Sec" title="Issues"><img src="https://github.com/Intrudr-Sec.png?size=96" width="48" height="48" alt=""><br><sub>@Intrudr-Sec</sub></a></td>
+<td align="center"><a href="https://github.com/khangcnttspkt" title="Issues"><img src="https://github.com/khangcnttspkt.png?size=96" width="48" height="48" alt=""><br><sub>@khangcnttspkt</sub></a></td>
+<td align="center"><a href="https://github.com/korsakul-wq" title="Issues"><img src="https://github.com/korsakul-wq.png?size=96" width="48" height="48" alt=""><br><sub>@korsakul-wq</sub></a></td>
+<td align="center"><a href="https://github.com/lollko" title="Issues"><img src="https://github.com/lollko.png?size=96" width="48" height="48" alt=""><br><sub>@lollko</sub></a></td>
+<td align="center"><a href="https://github.com/mamema" title="Issues"><img src="https://github.com/mamema.png?size=96" width="48" height="48" alt=""><br><sub>@mamema</sub></a></td>
+<td align="center"><a href="https://github.com/marcolinux46" title="Issues"><img src="https://github.com/marcolinux46.png?size=96" width="48" height="48" alt=""><br><sub>@marcolinux46</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/matveevandrey" title="Issues"><img src="https://github.com/matveevandrey.png?size=96" width="48" height="48" alt=""><br><sub>@matveevandrey</sub></a></td>
+<td align="center"><a href="https://github.com/N0zz" title="Issues"><img src="https://github.com/N0zz.png?size=96" width="48" height="48" alt=""><br><sub>@N0zz</sub></a></td>
+<td align="center"><a href="https://github.com/naudski" title="Issues"><img src="https://github.com/naudski.png?size=96" width="48" height="48" alt=""><br><sub>@naudski</sub></a></td>
+<td align="center"><a href="https://github.com/nikopuf" title="Issues"><img src="https://github.com/nikopuf.png?size=96" width="48" height="48" alt=""><br><sub>@nikopuf</sub></a></td>
+<td align="center"><a href="https://github.com/punkpeye" title="Issues"><img src="https://github.com/punkpeye.png?size=96" width="48" height="48" alt=""><br><sub>@punkpeye</sub></a></td>
+<td align="center"><a href="https://github.com/reflectme-source" title="Issues"><img src="https://github.com/reflectme-source.png?size=96" width="48" height="48" alt=""><br><sub>@reflectme-source</sub></a></td>
+<td align="center"><a href="https://github.com/siddhesh-001" title="Issues"><img src="https://github.com/siddhesh-001.png?size=96" width="48" height="48" alt=""><br><sub>@siddhesh-001</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/SurakshithDT" title="Issues"><img src="https://github.com/SurakshithDT.png?size=96" width="48" height="48" alt=""><br><sub>@SurakshithDT</sub></a></td>
+<td align="center"><a href="https://github.com/TimurSubasic" title="Issues"><img src="https://github.com/TimurSubasic.png?size=96" width="48" height="48" alt=""><br><sub>@TimurSubasic</sub></a></td>
+<td align="center"><a href="https://github.com/tonyliu9189" title="Issues"><img src="https://github.com/tonyliu9189.png?size=96" width="48" height="48" alt=""><br><sub>@tonyliu9189</sub></a></td>
+<td align="center"><a href="https://github.com/Uberkarhu" title="Issues"><img src="https://github.com/Uberkarhu.png?size=96" width="48" height="48" alt=""><br><sub>@Uberkarhu</sub></a></td>
+<td align="center"><a href="https://github.com/Vsg0mes" title="Issues"><img src="https://github.com/Vsg0mes.png?size=96" width="48" height="48" alt=""><br><sub>@Vsg0mes</sub></a></td>
+<td align="center"><a href="https://github.com/yatuk" title="Issues"><img src="https://github.com/yatuk.png?size=96" width="48" height="48" alt=""><br><sub>@yatuk</sub></a></td>
+<td align="center"><a href="https://github.com/bl4ck5w4n07" title="Discussions"><img src="https://github.com/bl4ck5w4n07.png?size=96" width="48" height="48" alt=""><br><sub>@bl4ck5w4n07</sub></a></td>
+</tr>
+<tr>
+<td align="center"><a href="https://github.com/gnix45" title="Discussions"><img src="https://github.com/gnix45.png?size=96" width="48" height="48" alt=""><br><sub>@gnix45</sub></a></td>
+<td align="center"><a href="https://github.com/hackdefendr" title="Discussions"><img src="https://github.com/hackdefendr.png?size=96" width="48" height="48" alt=""><br><sub>@hackdefendr</sub></a></td>
+<td align="center"><a href="https://github.com/melmasry1987" title="Discussions"><img src="https://github.com/melmasry1987.png?size=96" width="48" height="48" alt=""><br><sub>@melmasry1987</sub></a></td>
+<td align="center"><a href="https://github.com/Vasanth120v" title="Discussions"><img src="https://github.com/Vasanth120v.png?size=96" width="48" height="48" alt=""><br><sub>@Vasanth120v</sub></a></td>
+<td align="center"><a href="https://github.com/wqfh" title="Discussions"><img src="https://github.com/wqfh.png?size=96" width="48" height="48" alt=""><br><sub>@wqfh</sub></a></td>
+</tr>
+</table>
 <!-- CONTRIBUTORS-END -->
 
 > Auto-updated by [GitHub Actions](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/.github/workflows/update-contributors.yml)
