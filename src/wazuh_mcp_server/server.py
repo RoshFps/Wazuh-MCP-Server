@@ -706,7 +706,9 @@ async def lifespan(app: FastAPI):
             logger.error(f"❌ OAuth initialization failed: {e}")
 
     # Log auth mode status
-    if cfg.is_authless:
+    if os.getenv("MCP_TRANSPORT", "").strip().lower() == "stdio":
+        logger.info("stdio transport: no HTTP listener; the process that started this server is the user")
+    elif cfg.is_authless:
         logger.warning("⚠️  Running in AUTHLESS mode - no authentication required!")
     elif cfg.is_bearer:
         logger.info("🔐 Bearer token authentication enabled")
@@ -5524,6 +5526,56 @@ def is_modern_request(body: Any, header_version: Optional[str]) -> bool:
     return extract_modern_meta(body) is not None
 
 
+async def run_modern_request(
+    body: Dict[str, Any], meta: Dict[str, Any], auth_token: Any, origin: Optional[str] = None
+) -> Tuple[Dict[str, Any], int]:
+    """Run one modern (2026-07-28) request whose protocol version is already accepted.
+
+    The part every transport shares: which methods exist, the per-request session object, the
+    call, and the fields every modern result carries. Returns the JSON-RPC response and the
+    HTTP status the Streamable HTTP transport answers with (stdio ignores it).
+    """
+    request_id = _normalize_jsonrpc_id(body.get("id"))
+    method = body.get("method", "")
+
+    # Method availability: methods removed in 2026-07-28 (initialize, ping,
+    # logging/setLevel) are not served on the modern path
+    if not isinstance(method, str) or method in MODERN_REMOVED_METHODS or method not in MCP_METHODS:
+        error = create_error_response(request_id, MCP_ERRORS["METHOD_NOT_FOUND"], f"Method '{method}' not found")
+        return error.dict(), 404
+
+    # Ephemeral session object for handler compatibility — never stored or echoed
+    session = MCPSession(f"stateless-{uuid.uuid4()}", origin)
+    session.authenticated = True
+    session._auth_token = auth_token
+    session.client_info = _bounded_client_info(meta.get(META_CLIENT_INFO))
+    session.capabilities = _bounded_capabilities(meta.get(META_CLIENT_CAPABILITIES))
+
+    try:
+        mcp_request = MCPRequest(**body)
+    except ValidationError as e:
+        error = create_error_response(request_id, MCP_ERRORS["INVALID_REQUEST"], f"Invalid MCP request: {e}")
+        return error.dict(), 400
+
+    mcp_response = await process_mcp_request(mcp_request, session)
+    payload = mcp_response.dict()
+
+    result = payload.get("result")
+    if isinstance(result, dict):
+        # Every 2026-07-28 result carries resultType; list/read results also carry
+        # CacheableResult freshness hints, and serverInfo identifies the server
+        result.setdefault("resultType", "complete")
+        ttl_ms = CACHEABLE_METHOD_TTLS.get(method)
+        if ttl_ms is not None:
+            result.setdefault("ttlMs", ttl_ms)
+            result.setdefault("cacheScope", "private")
+        result_meta = result.setdefault("_meta", {})
+        if isinstance(result_meta, dict):
+            result_meta.setdefault(META_SERVER_INFO, {"name": "Wazuh MCP Server", "version": __version__})
+
+    return payload, 200
+
+
 async def handle_modern_request(
     body: Any,
     meta: Optional[Dict[str, Any]],
@@ -5609,51 +5661,8 @@ async def handle_modern_request(
     if is_json_rpc_notification(body):
         return Response(status_code=202, headers=response_headers)
 
-    # Method availability: methods removed in 2026-07-28 (initialize, ping,
-    # logging/setLevel) are not served on the modern path
-    if method in MODERN_REMOVED_METHODS or method not in MCP_METHODS:
-        return _modern_error_response(
-            request_id,
-            MCP_ERRORS["METHOD_NOT_FOUND"],
-            f"Method '{method}' not found",
-            status_code=404,
-            headers=response_headers,
-        )
-
-    # Ephemeral session object for handler compatibility — never stored or echoed
-    session = MCPSession(f"stateless-{uuid.uuid4()}", origin)
-    session.authenticated = True
-    session._auth_token = auth_token
-    session.client_info = _bounded_client_info(meta.get(META_CLIENT_INFO))
-    session.capabilities = _bounded_capabilities(meta.get(META_CLIENT_CAPABILITIES))
-
-    try:
-        mcp_request = MCPRequest(**body)
-    except ValidationError as e:
-        return _modern_error_response(
-            request_id,
-            MCP_ERRORS["INVALID_REQUEST"],
-            f"Invalid MCP request: {e}",
-            headers=response_headers,
-        )
-
-    mcp_response = await process_mcp_request(mcp_request, session)
-    payload = mcp_response.dict()
-
-    result = payload.get("result")
-    if isinstance(result, dict):
-        # Every 2026-07-28 result carries resultType; list/read results also carry
-        # CacheableResult freshness hints, and serverInfo identifies the server
-        result.setdefault("resultType", "complete")
-        ttl_ms = CACHEABLE_METHOD_TTLS.get(method)
-        if ttl_ms is not None:
-            result.setdefault("ttlMs", ttl_ms)
-            result.setdefault("cacheScope", "private")
-        result_meta = result.setdefault("_meta", {})
-        if isinstance(result_meta, dict):
-            result_meta.setdefault(META_SERVER_INFO, {"name": "Wazuh MCP Server", "version": __version__})
-
-    return JSONResponse(content=payload, headers=response_headers)
+    payload, status_code = await run_modern_request(body, meta, auth_token, origin)
+    return JSONResponse(content=payload, status_code=status_code, headers=response_headers)
 
 
 # Open GET /mcp event streams per rate-limit key (principal and client IP). Each one holds a

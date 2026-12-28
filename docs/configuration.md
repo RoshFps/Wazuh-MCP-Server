@@ -13,7 +13,7 @@ Every environment variable the server reads, with its default, validation and ef
 
 ### Startup validation
 
-Invalid values stop the server at startup: it logs the error and exits with a non-zero status. The checks cover port ranges, positive integers, `ENVIRONMENT`, `AUTH_MODE`, boolean spelling, toolset names, `MAX_MEMORY_MB`, `WAZUH_CA_BUNDLE`, the active-response undo command names, the `OAUTH_IDP_*` settings, `WAZUH_API_VERSION`, the `WAZUH_ATTACK_*` weights, the `WAZUH_VULN_*`, `WAZUH_THREAT_INTEL_*` and `WAZUH_MASK_*` settings, `WAZUH_SIGMA_STAGING_DIR` and `WAZUH_EXPORT_DIR` (each must be an existing writable directory), `OPS_ALLOWED_IPS`, a `WAZUH_HOST`/`WAZUH_INDEXER_HOST` that contains a port or path, the clusters file and, in production, `AUTH_SECRET_KEY`. Each table below lists the checks that apply to that variable.
+Invalid values stop the server at startup: it logs the error and exits with a non-zero status. The checks cover port ranges, positive integers, `ENVIRONMENT`, `AUTH_MODE`, boolean spelling, toolset names, `MAX_MEMORY_MB`, `WAZUH_CA_BUNDLE`, the active-response undo command names, the `OAUTH_IDP_*` settings, `WAZUH_API_VERSION`, the `WAZUH_ATTACK_*` weights, `MCP_STDIO_SCOPES`, the `WAZUH_VULN_*`, `WAZUH_THREAT_INTEL_*` and `WAZUH_MASK_*` settings, `WAZUH_SIGMA_STAGING_DIR` and `WAZUH_EXPORT_DIR` (each must be an existing writable directory), `OPS_ALLOWED_IPS`, a `WAZUH_HOST`/`WAZUH_INDEXER_HOST` that contains a port or path, the clusters file and, in production, `AUTH_SECRET_KEY`. Each table below lists the checks that apply to that variable.
 
 `WAZUH_HOST`, `WAZUH_USER` and `WAZUH_PASS` must be non-empty: if any is missing, startup fails with `Required Wazuh Manager settings are not set: <names>`. Whether the Manager is reachable and the credentials are valid is not checked at startup; a wrong host or password shows up on the first tool call (see [Troubleshooting](TROUBLESHOOTING.md#tool-calls-fail-with-connection-errors)).
 
@@ -85,6 +85,34 @@ The Indexer is required for alert search, alert aggregation, vulnerability tools
 | `MCP_MAX_CONNECTIONS` | `1000` | Open connections the server accepts (positive integer), event streams included. Past it, new connections get `503`. A client may hold at most 10 `GET /mcp` event streams at once; an 11th gets `429`. A stream closes when its token or session expires |
 | `MAX_MEMORY_MB` | `512` | Memory ceiling in MiB (minimum 64). Once the process RSS exceeds it, every request except `/health`, `/ready` and `/metrics` gets `503 Server overloaded`, and `/ready` reports `memory: over_limit`. Memory is sampled at most every 30 s |
 | `WEB_CONCURRENCY`, `UVICORN_WORKERS`, `GUNICORN_WORKERS` | *(none)* | Not used to start workers. The server always runs a single process. A value above 1 only logs a warning, because token revocation, OAuth state and rate limits are held in each process |
+
+## stdio transport
+
+`wazuh-mcp-server --stdio` (or `MCP_TRANSPORT=stdio`) serves one client over stdin and stdout instead of listening on HTTP. It is for MCP clients that start servers as child processes. The tools, guard rails, redaction, masking and audit log are the same code as over HTTP.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MCP_TRANSPORT` | `http` | `stdio` selects the stdio transport, as `--stdio` on the command line does. Any other value means HTTP: older `.env` files carry values such as `sse` from releases that ignored this variable |
+| `MCP_STDIO_SCOPES` | `wazuh:read` | Scopes of the caller, space- or comma-separated: `wazuh:read`, `wazuh:write`. It must include `wazuh:read`. An unknown scope stops startup |
+
+What differs from HTTP:
+
+- **Who the caller is.** There is no token. The user who started the process is the caller, shown as `client=stdio` in the audit log. `AUTH_MODE`, `AUTH_SECRET_KEY`, `MCP_API_KEY`, the OAuth settings, CORS and the HTTP rate limits are not used, so `ENVIRONMENT=production` needs none of them here.
+- **Confirmation.** `WAZUH_REQUIRE_ACTION_CONFIRMATION` defaults to `true` over stdio in every environment. Set it to `false` to turn the gate off.
+- **Where the credentials are.** In the environment the client gives the process, usually a configuration file on a workstation. Use a least-privilege Wazuh account ([security](security/README.md#least-privilege-wazuh-accounts)).
+- **Output.** stdout carries MCP messages only, one JSON object per line. Logs go to stderr. Anything a library prints to stdout is redirected to stderr.
+- **Protocol.** MCP 2026-07-28 requests are served with no handshake; a client of an earlier revision sends `initialize` first, on the same stream. Batches are refused. Requests run concurrently, at most 16 at a time, and `notifications/cancelled` stops one. A line longer than 4 MiB is discarded with an error.
+- **Shutdown.** The server exits when stdin closes, after letting requests in flight finish for up to 30 seconds, and immediately on `SIGTERM` or `SIGINT`.
+- **No operational endpoints.** There is no `/health`, `/ready` or `/metrics`.
+
+A quick check from a shell, with the Wazuh settings exported:
+
+```bash
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"validate_wazuh_connection","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}' \
+  | wazuh-mcp-server --stdio 2>/dev/null
+```
+
+In the container: `docker run -i --rm --env-file .env <image> python -m wazuh_mcp_server --stdio`.
 
 ## Authentication
 
@@ -401,7 +429,7 @@ These are read by Docker Compose when it expands `compose.yml`, from the shell o
 
 The local LLM stack (`compose.local-llm.yml`) has its own variables (`VLLM_*`, `WEBUI_SECRET_KEY`, `HF_TOKEN`, and others); see [Local LLMs](LOCAL_LLM.md).
 
-Variables not listed on this page are not read by the server. In particular, `VERIFY_SSL` and `MCP_TRANSPORT` from older releases have no effect; use `WAZUH_VERIFY_SSL`.
+Variables not listed on this page are not read by the server. In particular, `VERIFY_SSL` from older releases has no effect; use `WAZUH_VERIFY_SSL`. `MCP_TRANSPORT` is read only for the value `stdio` ([stdio transport](#stdio-transport)).
 
 ## RBAC
 

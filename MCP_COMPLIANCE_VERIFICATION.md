@@ -48,6 +48,16 @@ list.
 
 The old HTTP+SSE transport (2024-11-05) is not available; clients must use Streamable HTTP.
 
+### stdio
+
+`wazuh-mcp-server --stdio` serves the stdio transport: one JSON-RPC message per line, nothing else
+on stdout, logs on stderr. Modern requests carry their protocol version in `_meta` and need no
+handshake; `initialize` is served for the earlier revisions on the same stream. The server sends
+no requests. `notifications/cancelled` stops the request it names, and no message is sent for it
+afterwards. The process exits when stdin closes. Covered by `test_stdio_transport.py`, which also
+starts the real process and checks that every stdout line is a JSON-RPC message. Not served over
+stdio: batches, `subscriptions/listen` (the server offers no subscriptions on either transport).
+
 ## 2026-07-28 (modern) requirements
 
 | Requirement | Result | Evidence |

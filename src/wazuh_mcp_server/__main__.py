@@ -14,8 +14,11 @@ import uvicorn
 # Add the src directory to Python path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-USAGE = """usage: wazuh-mcp-server [-h | -V]  (or: python -m wazuh_mcp_server)
+USAGE = """usage: wazuh-mcp-server [--stdio | -h | -V]  (or: python -m wazuh_mcp_server)
 
+  --stdio        Serve one client on stdin/stdout instead of HTTP (same as MCP_TRANSPORT=stdio).
+                 For MCP clients that start the server themselves. Read-only unless
+                 MCP_STDIO_SCOPES grants wazuh:write.
   -h, --help     Show this help and exit.
   -V, --version  Show the server version and exit.
 
@@ -24,6 +27,12 @@ All settings come from environment variables, not from a .env file: export them,
   set -a; . ./.env; set +a; wazuh-mcp-server
 Reference: https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/docs/configuration.md
 """
+
+
+def wants_stdio(args, env) -> bool:
+    """--stdio, or MCP_TRANSPORT=stdio. Any other MCP_TRANSPORT value means HTTP, as it always has:
+    older .env files carry values such as "http" or "sse" from releases that ignored the variable."""
+    return args == ["--stdio"] or (env.get("MCP_TRANSPORT") or "").strip().lower() == "stdio"
 
 
 def main() -> None:
@@ -36,8 +45,10 @@ def main() -> None:
 
         print(f"Wazuh MCP Server {__version__}")
         return
-    if len(sys.argv) > 1:
-        print(f"unknown argument(s): {' '.join(sys.argv[1:])}\n\n{USAGE}", end="", file=sys.stderr)
+    args = sys.argv[1:]
+    stdio_requested = wants_stdio(args, os.environ)
+    if args and args != ["--stdio"]:
+        print(f"unknown argument(s): {' '.join(args)}\n\n{USAGE}", end="", file=sys.stderr)
         sys.exit(2)
 
     from wazuh_mcp_server.monitoring import configure_logging
@@ -49,6 +60,11 @@ def main() -> None:
     from wazuh_mcp_server.security import install_log_sanitizer
 
     install_log_sanitizer()
+    if stdio_requested:
+        # stdout belongs to the protocol from here on; logging already writes to stderr
+        from wazuh_mcp_server import stdio
+
+        sys.exit(stdio.main())
     try:
         from wazuh_mcp_server.server import app
 

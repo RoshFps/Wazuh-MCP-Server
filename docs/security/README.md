@@ -146,6 +146,17 @@ Implemented in `oauth.py`:
 No authentication. Every caller gets `wazuh:read`; write tools stay unavailable unless
 `AUTHLESS_ALLOW_WRITE=true`. Use only on a trusted, isolated network.
 
+### stdio (`--stdio`)
+
+No network listener and no token. The process serves whoever started it, so access control is the
+operating system's: anyone who can run the command with that environment has the scopes in
+`MCP_STDIO_SCOPES` (read-only unless it grants `wazuh:write`). The confirmation gate is on by
+default. The Wazuh credentials are in the launching client's configuration, typically a file on a
+workstation; protect that file, and give the account only the permissions the tools need. Scope
+checks, guard rails, redaction, masking and the audit log (`client=stdio`) work as over HTTP.
+Prefer the HTTP server when more than one person uses the deployment: stdio has no per-user
+identity.
+
 ### Signing secret
 
 `AUTH_SECRET_KEY` signs JWTs and keys the API-key HMAC. With `ENVIRONMENT=production` and
