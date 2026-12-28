@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from wazuh_mcp_server.api import wcs
-from wazuh_mcp_server.api.wazuh_indexer import ALERTS_INDEX
+from wazuh_mcp_server.api.wazuh_indexer import ALERTS_INDEX, AR_ALERT_GROUP, AR_ALERTS_EXCLUDED
 
 VIEWS = ("timeline", "compare", "baseline", "heatmap")
 RANGES = ("1h", "6h", "12h", "24h", "7d", "30d")
@@ -90,7 +90,19 @@ def filters(
             out.append({"range": {s["level"]: {"gte": min_level}}})
     if srcip:
         out.append({"term": {s["srcip"]: srcip}})
+    if _leaves_out_ar(major, rule_id):
+        out.append({"bool": {"must_not": [{"term": {"rule.groups": AR_ALERT_GROUP}}]}})
     return out
+
+
+def _leaves_out_ar(major: int, rule_id: Optional[str] = None) -> bool:
+    """4.x counts skip Wazuh's own active-response alerts, unless one rule was asked for by ID."""
+    return major < 5 and not rule_id
+
+
+def _note_excluded(data: Dict[str, Any], major: int, selection: Dict[str, Any]) -> None:
+    if _leaves_out_ar(major, selection.get("rule_id")):
+        data["excluded"] = AR_ALERTS_EXCLUDED
 
 
 def _range(major: int, start: str, end: str) -> Dict[str, Any]:
@@ -336,6 +348,7 @@ async def alert_trends(
         data["window"] = dict(zip(("start", "end"), window(time_range)))
         data["total_alerts"] = indexer._total_hits(response.get("hits") or {})
         data.update(summarise_heatmap(found) if view == "heatmap" else summarise_baseline(found, step))
+    _note_excluded(data, major, selection)
     data["wazuh_major_version"] = major
     return {"data": data}
 
@@ -443,6 +456,7 @@ async def geo_distribution(
             f"{with_ip - located} of {with_ip} alerts with a source IP have no location (private or unlisted "
             "addresses); they are not in the country counts."
         )
+    _note_excluded(data, major, selection)
     data["wazuh_major_version"] = major
     return {"data": data}
 
@@ -578,5 +592,6 @@ async def detect_beaconing(
         "score is 0 to 1: how evenly spaced the events are. 0.8 or more is timer-like. A high score means "
         "automation, not malice: monitoring probes, cron jobs and health checks are regular too."
     )
+    _note_excluded(data, major, selection)
     data["wazuh_major_version"] = major
     return {"data": data}

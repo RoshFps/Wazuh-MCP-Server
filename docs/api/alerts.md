@@ -15,6 +15,16 @@ On 5.x the findings are returned in the 4.x shape shown below. A 5.x rule has a 
 
 Conventions shared by all tools (argument formats, errors, compact mode, truncation, GCF) are described in the [tool reference overview](README.md).
 
+### Active-response alerts are not counted
+
+On Wazuh 4.x the Manager raises an alert of its own each time an active response runs and again when it is undone: rules 601 to 607 and 651 to 657, group `active_response`, such as "Host Blocked by firewall-drop Active Response". Each carries the source address of the alert that triggered it. Counted with the rest, one blocked attacker is three alerts instead of one, the blocking rules rank among the top rules, and the fixed block and unblock interval looks like a beacon.
+
+So the tools that count leave these alerts out and say so in an `excluded` field: `get_wazuh_alert_summary`, `get_alerts_aggregated` (which also gives the number left out), `analyze_alert_patterns`, and in [security analysis](security-analysis.md) `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing`, `run_threat_hunt`, `analyze_security_threat`, `check_ioc_reputation`, `get_top_security_threats` and `generate_security_report`.
+
+The tools that list records still return them: `get_wazuh_alerts`, `search_security_events` and `get_entity_timeline`, where "blocked at 10:01" belongs in the sequence. So do the `wazuh_check_*` tools, which read them to confirm a response ran. `get_alert_trends`, `get_alert_geo_distribution` and `detect_beaconing` count them when you ask for one of those rules by `rule_id`.
+
+Wazuh 5.x does not raise these alerts. Its active responses are records in `wazuh-active-responses`, read by the response tools.
+
 ---
 
 ## get_wazuh_alerts

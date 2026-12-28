@@ -28,6 +28,15 @@ logger = logging.getLogger(__name__)
 
 # Index patterns for Wazuh 4.x
 ALERTS_INDEX = "wazuh-alerts-*"
+AR_ALERT_GROUP = "active_response"
+# Wazuh 4.x raises an alert of its own each time an active response runs and again when it is
+# undone (rules 601-607 and 651-657, group active_response). They carry the address of the alert
+# that triggered them, so a blocked attacker would count up to three times. Tools that count leave
+# them out and say so; tools that list records or verify a response still read them.
+AR_ALERTS_EXCLUDED = (
+    "Alerts Wazuh raises for its own active responses (rule group active_response) are not counted; "
+    "they repeat the alert that triggered the response"
+)
 
 # Mapped fields of an index pattern change only when Wazuh is upgraded or a template is edited
 FIELD_CAPS_TTL_SECONDS = 600
@@ -621,12 +630,11 @@ class WazuhIndexerClient:
         query: Dict[str, Any] = (
             {"bool": {"must": [{"range": {ts_field: range_filter}}]}} if range_filter else {"match_all": {}}
         )
-        if v5:
-            query = self._without_ar_requests(query)
+        counted = self._without_ar_requests(query) if v5 else self._without_ar_alerts(query)
         body = {
             "size": 0,
             "track_total_hits": True,
-            "query": query,
+            "query": counted,
             "aggs": {
                 "by_rule": {
                     "terms": {"field": rule_field, "size": top_rules},
@@ -636,6 +644,10 @@ class WazuhIndexerClient:
                 "by_agent": {"terms": {"field": agent_field, "size": top_agents}},
             },
         }
+        if not v5:
+            # How many were left out, from the same request: a global bucket sees past the query
+            left_out = {"bool": {"filter": [query, {"term": {"rule.groups": AR_ALERT_GROUP}}]}}
+            body["aggs"]["active_response"] = {"global": {}, "aggs": {"alerts": {"filter": left_out}}}
         if self._circuit_breaker is not None:
             resp = await self._circuit_breaker._call(self._execute_body, index, body)
         else:
@@ -666,7 +678,7 @@ class WazuhIndexerClient:
                 "count": bucket.get("doc_count", 0),
             }
 
-        return {
+        summary: Dict[str, Any] = {
             "time_range": {"gte": timestamp_start, "lte": timestamp_end},
             "total_alerts": self._total_hits(resp.get("hits", {})),
             "top_rules": [_rule_row(b) for b in aggs.get("by_rule", {}).get("buckets", [])],
@@ -676,6 +688,10 @@ class WazuhIndexerClient:
                 for b in aggs.get("by_agent", {}).get("buckets", [])
             ],
         }
+        if not v5:
+            left_out = ((aggs.get("active_response") or {}).get("alerts") or {}).get("doc_count", 0)
+            summary["excluded"] = {"active_response_alerts": left_out, "note": AR_ALERTS_EXCLUDED}
+        return summary
 
     async def get_alerts(
         self,
@@ -689,9 +705,13 @@ class WazuhIndexerClient:
         srcip: Optional[str] = None,
         dstip: Optional[str] = None,
         rule_groups: Optional[List[str]] = None,
+        exclude_active_response: bool = False,
     ) -> Dict[str, Any]:
         """
         Get alerts from the Wazuh Indexer (wazuh-alerts-* index).
+
+        exclude_active_response is for callers that count: on 4.x it leaves out the alerts Wazuh
+        raises for its own active responses, and the result then carries data["excluded"].
 
         Args:
             limit: Maximum number of results
@@ -802,6 +822,8 @@ class WazuhIndexerClient:
                 sort=[{wcs.TIMESTAMP: {"order": "desc"}}],
             )
         else:
+            if exclude_active_response:
+                query = self._without_ar_alerts(query)
             result = await self._search(ALERTS_INDEX, query, size=limit, sort=[{"timestamp": {"order": "desc"}}])
 
         # Transform to standard Wazuh format
@@ -810,14 +832,15 @@ class WazuhIndexerClient:
         if v5:
             alerts = [wcs.finding_to_alert(a) for a in alerts]
 
-        return {
-            "data": {
-                "affected_items": alerts,
-                "total_affected_items": self._total_hits(hits, len(alerts)),
-                "total_failed_items": 0,
-                "failed_items": [],
-            }
+        data: Dict[str, Any] = {
+            "affected_items": alerts,
+            "total_affected_items": self._total_hits(hits, len(alerts)),
+            "total_failed_items": 0,
+            "failed_items": [],
         }
+        if exclude_active_response and not v5:
+            data["excluded"] = AR_ALERTS_EXCLUDED
+        return {"data": data}
 
     async def latest_fim_event(self, agent_id: str, path: str, event: str) -> Optional[Dict[str, Any]]:
         """Most recent FIM alert of `event` type ("added"/"modified"/"deleted") for an exact path."""
@@ -1316,6 +1339,11 @@ class WazuhIndexerClient:
         if self._circuit_breaker is not None:
             return await self._circuit_breaker._call(self._execute_body, index, body)
         return await self._execute_body(index, body)
+
+    @staticmethod
+    def _without_ar_alerts(query: Dict[str, Any]) -> Dict[str, Any]:
+        """4.x: leave out the alerts Wazuh raises for its own active responses (see AR_ALERT_GROUP)."""
+        return {"bool": {"must": [query], "must_not": [{"term": {"rule.groups": AR_ALERT_GROUP}}]}}
 
     @staticmethod
     def _without_ar_requests(query: Dict[str, Any]) -> Dict[str, Any]:
