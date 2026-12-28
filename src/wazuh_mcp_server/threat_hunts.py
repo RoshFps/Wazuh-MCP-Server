@@ -17,7 +17,7 @@ A hunt finds candidates, not incidents: administrators run several of these comm
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from wazuh_mcp_server.api import wcs
-from wazuh_mcp_server.api.wazuh_indexer import ALERTS_INDEX
+from wazuh_mcp_server.api.wazuh_indexer import ALERTS_INDEX, AR_ALERT_GROUP, AR_ALERTS_EXCLUDED
 
 DEFAULT_LIMIT = 10
 MAX_LIMIT = 50
@@ -353,6 +353,9 @@ def build_body(
     filters: List[Dict[str, Any]] = [{"range": {s["ts"]: {"gte": start, "lte": end}}}, hunt_clause(major, hunt)]
     if agent_id:
         filters.append({"term": {s["agent_id"]: agent_id}})
+    if major < 5:
+        # An active-response alert quotes the alert that triggered it, command line included
+        filters.append({"bool": {"must_not": [{"term": {"rule.groups": AR_ALERT_GROUP}}]}})
     aggs: Dict[str, Any] = {
         "agents": {
             "terms": {"field": s["agent_id"], "size": TOP},
@@ -487,6 +490,8 @@ async def run_hunt(
         ],
         "users": [{"user": b.get("key"), "matches": b.get("doc_count", 0)} for b in _buckets(aggs.get("users"))],
     }
+    if major < 5:
+        data["excluded"] = AR_ALERTS_EXCLUDED
     if not events:
         data["rules"] = [
             {"rule_id": b.get("key"), "name": _name(b), "matches": b.get("doc_count", 0)}

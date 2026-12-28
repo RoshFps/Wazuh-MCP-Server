@@ -56,6 +56,9 @@ def _filters(body):
     return query["bool"]["filter"]
 
 
+NOT_AR = {"bool": {"must_not": [{"term": {"rule.groups": "active_response"}}]}}
+
+
 class TestFilters:
     def test_4x(self):
         assert at.filters(4, agent_id="001", rule_id="5710", min_level=10, srcip="203.0.113.9") == [
@@ -73,7 +76,13 @@ class TestFilters:
         ]
 
     def test_nothing_selected(self):
-        assert at.filters(4) == [] and at.filters(5, agent_id=None, min_level=None) == []
+        assert at.filters(4) == [NOT_AR] and at.filters(5, agent_id=None, min_level=None) == []
+
+    def test_4x_counts_leave_out_wazuhs_own_active_response_alerts(self):
+        assert at.filters(4, agent_id="001") == [{"term": {"agent.id": "001"}}, NOT_AR]
+        # Asking for one rule by ID is asking for that rule, active-response rules included
+        assert at.filters(4, rule_id="651") == [{"term": {"rule.id": "651"}}]
+        assert NOT_AR not in at.filters(5, agent_id="001")
 
 
 class TestTimeline:
@@ -96,7 +105,9 @@ class TestTimeline:
         assert _filters(body) == [
             {"range": {"timestamp": {"gte": "now-24h", "lte": "now"}}},
             {"term": {"agent.id": "001"}},
+            NOT_AR,
         ]
+        assert "active responses" in data["excluded"]
         assert data["total_alerts"] == 30 and data["interval"] == "1h" and data["filters"] == {"agent_id": "001"}
         assert data["timeline"] == [
             {"start": "2026-12-21T09:00:00Z", "alerts": 10},
@@ -354,7 +365,8 @@ class TestBeaconing:
         index, body = client._indexer_client.calls[0]
         assert index == ALERTS_INDEX and body["size"] == at.BEACON_MAX_EVENTS and body["_source"] == ["timestamp"]
         assert body["sort"] == [{"timestamp": {"order": "asc"}}]
-        assert _filters(body)[-2:] == [{"term": {"agent.id": "002"}}, {"term": {"data.srcip": "198.51.100.7"}}]
+        assert _filters(body)[-3:] == [{"term": {"agent.id": "002"}}, NOT_AR, {"term": {"data.srcip": "198.51.100.7"}}]
+        assert "active responses" in data["excluded"]
         result = data["result"]
         assert result["ip"] == "198.51.100.7" and result["score"] == 1.0 and result["period_seconds"] == 600.0
         assert result["alerts"] == 30 and "note" not in result and "automation, not malice" in data["how_to_read"]

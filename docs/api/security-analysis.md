@@ -21,6 +21,8 @@ Tools in the `analysis` toolset, plus the two that send data outside the Wazuh d
 | [`search_external_context`](#search_external_context) | `web_search` | Web search results for an indicator or topic | You.com Search API |
 | [`lookup_threat_intel`](#lookup_threat_intel) | `threat_intel` | What external threat-intel services know about an indicator (opt-in) | VirusTotal, AbuseIPDB, GreyNoise, AlienVault OTX, NetAPI, ThreatFox, URLhaus, CrowdSec, your MISP |
 
+On Wazuh 4.x the counting tools on this page leave out the alerts Wazuh raises for its own active responses; see [Active-response alerts are not counted](alerts.md#active-response-alerts-are-not-counted).
+
 Only `lookup_threat_intel` queries an external threat-intelligence service, and only when an operator turns it on. `analyze_security_threat`, `get_entity_timeline`, `get_attack_chains`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing`, `run_threat_hunt` and `check_ioc_reputation` reflect only what your own Wazuh deployment has recorded. Conventions shared by all tools are described in the [tool reference overview](README.md).
 
 ---

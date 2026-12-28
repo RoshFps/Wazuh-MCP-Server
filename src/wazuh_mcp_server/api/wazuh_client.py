@@ -1061,6 +1061,12 @@ class WazuhClient:
         return (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
 
     @staticmethod
+    def _excluded(result: Dict[str, Any]) -> Dict[str, Any]:
+        """{"excluded": why} when get_alerts left active-response alerts out of the count, else {}."""
+        note = (result.get("data") or {}).get("excluded")
+        return {"excluded": note} if note else {}
+
+    @staticmethod
     def _alerts_and_total(result: Dict[str, Any]) -> Tuple[list, int, bool]:
         """Unpack a get_alerts() result into (sampled_alerts, true_total, truncated).
 
@@ -1082,7 +1088,7 @@ class WazuhClient:
         if not self._indexer_client:
             raise IndexerNotConfiguredError()
         start = self._time_range_to_start(time_range)
-        result = await self._indexer_client.get_alerts(limit=1000, timestamp_start=start)
+        result = await self._indexer_client.get_alerts(limit=1000, timestamp_start=start, exclude_active_response=True)
         alerts, total_alerts, truncated = self._alerts_and_total(result)
         groups: Dict[str, int] = {}
         for alert in alerts:
@@ -1100,6 +1106,7 @@ class WazuhClient:
                 "time_range": time_range,
                 "group_by": group_by,
                 "total_alerts": total_alerts,
+                **self._excluded(result),
                 "alerts_sampled": len(alerts),
                 "truncated": truncated,
                 "groups": groups,
@@ -1118,7 +1125,7 @@ class WazuhClient:
         if not self._indexer_client:
             raise IndexerNotConfiguredError()
         start = self._time_range_to_start(time_range)
-        result = await self._indexer_client.get_alerts(limit=1000, timestamp_start=start)
+        result = await self._indexer_client.get_alerts(limit=1000, timestamp_start=start, exclude_active_response=True)
         alerts, total_alerts, truncated = self._alerts_and_total(result)
         rule_counts: Dict[str, Dict[str, Any]] = {}
         for alert in alerts:
@@ -1140,6 +1147,7 @@ class WazuhClient:
                 "patterns": patterns,
                 "total_patterns": len(patterns),
                 "total_alerts": total_alerts,
+                **self._excluded(result),
                 "alerts_analyzed": len(alerts),
                 "truncated": truncated,
                 **(
@@ -1630,13 +1638,14 @@ class WazuhClient:
         if not self._indexer_client:
             raise IndexerNotConfiguredError()
         # Use Elasticsearch query_string for efficient server-side search
-        result = await self._indexer_client.get_alerts(limit=100, query_text=indicator)
+        result = await self._indexer_client.get_alerts(limit=100, query_text=indicator, exclude_active_response=True)
         alerts, matching_alerts, truncated = self._alerts_and_total(result)
         return {
             "data": {
                 "indicator": indicator,
                 "type": indicator_type,
                 "matching_alerts": matching_alerts,
+                **self._excluded(result),
                 "alerts_sampled": len(alerts),
                 "truncated": truncated,
                 "alerts": alerts[:20],
@@ -1648,7 +1657,7 @@ class WazuhClient:
         if not self._indexer_client:
             raise IndexerNotConfiguredError()
         # Use Elasticsearch query_string for server-side search
-        result = await self._indexer_client.get_alerts(limit=500, query_text=indicator)
+        result = await self._indexer_client.get_alerts(limit=500, query_text=indicator, exclude_active_response=True)
         alerts, occurrences, truncated = self._alerts_and_total(result)
         max_level = 0
         for alert in alerts:
@@ -1663,6 +1672,7 @@ class WazuhClient:
                 "indicator": indicator,
                 "type": indicator_type,
                 "occurrences": occurrences,
+                **self._excluded(result),
                 "occurrences_sampled": len(alerts),
                 "truncated": truncated,
                 "max_alert_level": max_level,
@@ -1870,7 +1880,7 @@ class WazuhClient:
         if not self._indexer_client:
             raise IndexerNotConfiguredError()
         start = self._time_range_to_start(time_range)
-        result = await self._indexer_client.get_alerts(limit=1000, timestamp_start=start)
+        result = await self._indexer_client.get_alerts(limit=1000, timestamp_start=start, exclude_active_response=True)
         alerts, total_alerts, truncated = self._alerts_and_total(result)
 
         rule_data: Dict[str, Dict[str, Any]] = {}
@@ -1948,6 +1958,7 @@ class WazuhClient:
             "data": {
                 "time_range": time_range,
                 "total_alerts": total_alerts,
+                **self._excluded(result),
                 "total_alerts_analyzed": len(alerts),
                 "truncated": truncated,
                 "threats": threats[:limit],
@@ -2020,7 +2031,9 @@ class WazuhClient:
         else:
             try:
                 start = self._time_range_to_start(tr)
-                alerts_result = await self._indexer_client.get_alerts(limit=500, timestamp_start=start)
+                alerts_result = await self._indexer_client.get_alerts(
+                    limit=500, timestamp_start=start, exclude_active_response=True
+                )
                 alerts, total_alerts, truncated = self._alerts_and_total(alerts_result)
                 level_dist: Dict[str, int] = {}
                 for a in alerts:
@@ -2032,6 +2045,7 @@ class WazuhClient:
                     level_dist[bucket] = level_dist.get(bucket, 0) + 1
                 report["sections"]["alerts"] = {
                     "total": total_alerts,
+                    **self._excluded(alerts_result),
                     "sampled": len(alerts),
                     "truncated": truncated,
                     "by_severity": level_dist,

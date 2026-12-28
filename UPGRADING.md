@@ -4,7 +4,7 @@
 
 No configuration changes are required: a 5.3.0 configuration starts unchanged.
 
-**More tools**, in the `agents`, `alerts`, `analysis` and `system` toolsets. All are read-only (`wazuh:read`); hide any of them with `WAZUH_DISABLED_TOOLS`.
+**More tools**, in the `agents`, `alerts`, `analysis` and `system` toolsets. All are read-only (`wazuh:read`) except `save_sigma_rule`; hide any of them with `WAZUH_DISABLED_TOOLS`.
 
 | Tool | Needs |
 |------|-------|
@@ -37,6 +37,7 @@ The catalogue grows from 61 to 75 tools (about 60 KB). If a small model struggle
 | `get_agent_processes`, `get_agent_ports` on Wazuh 5.x | Records are now sorted (by PID, by port) so that pages do not overlap. Before, the order was the Indexer's |
 | `run_compliance_check`, `get_iso27001_dashboard` | Scores count applicable SCA checks only (passed + failed), as Wazuh does. A policy with many not-applicable checks scores higher than before |
 | `generate_security_report` | A period with more than 500 alerts is reported as partial instead of being summarised from the newest 500 |
+| `get_wazuh_alert_summary`, `get_alerts_aggregated`, `analyze_alert_patterns`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing`, `run_threat_hunt`, `analyze_security_threat`, `check_ioc_reputation`, `get_top_security_threats`, `generate_security_report` on Wazuh 4.x | Totals no longer include the alerts Wazuh raises for its own active responses (rule group `active_response`), so they are lower than before on a deployment that uses active response. The result has an `excluded` field saying so. Dashboards built on these numbers will show a step down |
 | `lookup_threat_intel` | The "do not support a verdict" note appears only on `inconclusive` results |
 | `/ready` | Returns `503` when Redis goes down after startup (it stayed `200`) |
 
