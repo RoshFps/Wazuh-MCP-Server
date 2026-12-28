@@ -18,11 +18,23 @@ An open-source [Model Context Protocol](https://modelcontextprotocol.io/) server
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.alokemajumder%2Fwazuh--mcp--server-6E56CF)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.alokemajumder/wazuh-mcp-server)
 [![Glama](https://glama.ai/mcp/servers/alokemajumder/Wazuh-MCP-Server/badges/score.svg)](https://glama.ai/mcp/servers/alokemajumder/Wazuh-MCP-Server)
 
-[Website](https://wazuhmcp.alokemajumder.com) · [Why this one](#why-this-one) · [Quick Start](#quick-start) · [Clients](#connecting-clients) · [Tools](#tools) · [Security](#security-model) · [What you can ask](#what-you-can-ask) · [Configuration](#configuration) · [Docs](#documentation) · [Changelog](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/CHANGELOG.md) · [Upgrading](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/UPGRADING.md)
+[Website](https://wazuhmcp.alokemajumder.com) · [Who it is for](#who-it-is-for) · [Why this one](#why-this-one) · [Quick Start](#quick-start) · [Clients](#connecting-clients) · [Tools](#tools) · [Security](#security-model) · [What you can ask](#what-you-can-ask) · [Configuration](#configuration) · [Docs](#documentation) · [Changelog](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/CHANGELOG.md) · [Upgrading](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/UPGRADING.md)
 
 </div>
 
 ---
+
+## Who it is for
+
+| If you are | Ask it things like | What you get |
+|------------|--------------------|--------------|
+| **A SOC analyst or threat hunter** | "Show me everything 45.155.205.9 did, in order." "Is anything calling out at regular intervals?" | Timelines, attack chains along ATT&CK, 12 named hunts, beaconing scores and Sigma drafts, from the alerts you already collect |
+| **A Wazuh admin** | "Which agents are disconnected?" "Is the cluster healthy?" "Why did rule 5710 fire?" | Agent, cluster, rule and decoder answers without the dashboard or `curl`, on Wazuh 4.8 through 5.0 with the same commands |
+| **In IT or patching** | "Which hosts still have OpenSSL 3.0?" "Which open CVEs are being exploited right now?" "What is listening on 3389?" | Software, port and process inventory across every agent, and a patch list ordered by real exploitation, not CVSS alone |
+| **A security lead or auditor** | "Where do we stand on ISO 27001 Annex A?" "Is this week worse than last?" | PCI-DSS, HIPAA, SOX, GDPR, NIST and ISO 27001 views, trend comparisons, and results that state what they could not read |
+| **A developer building agents** | Connect over stdio or Streamable HTTP and list the tools | 75 typed tools with closed schemas, MCP 2026-07-28 with older clients still served, OAuth, toolset filtering for small models, and a tool-selection eval |
+
+It works with Claude, with a local model behind Open WebUI when nothing may leave the network, and with any MCP client. If it saves you time, a star helps other Wazuh users find it.
 
 ## Why this one
 
