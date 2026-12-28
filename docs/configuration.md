@@ -13,7 +13,7 @@ Every environment variable the server reads, with its default, validation and ef
 
 ### Startup validation
 
-Invalid values stop the server at startup: it logs the error and exits with a non-zero status. The checks cover port ranges, positive integers, `ENVIRONMENT`, `AUTH_MODE`, boolean spelling, toolset names, `MAX_MEMORY_MB`, `WAZUH_CA_BUNDLE`, the active-response undo command names, the `OAUTH_IDP_*` settings, `WAZUH_API_VERSION`, the `WAZUH_ATTACK_*` weights, the `WAZUH_VULN_*` and `WAZUH_THREAT_INTEL_*` settings, a `WAZUH_HOST`/`WAZUH_INDEXER_HOST` that contains a port or path, the clusters file and, in production, `AUTH_SECRET_KEY`. Each table below lists the checks that apply to that variable.
+Invalid values stop the server at startup: it logs the error and exits with a non-zero status. The checks cover port ranges, positive integers, `ENVIRONMENT`, `AUTH_MODE`, boolean spelling, toolset names, `MAX_MEMORY_MB`, `WAZUH_CA_BUNDLE`, the active-response undo command names, the `OAUTH_IDP_*` settings, `WAZUH_API_VERSION`, the `WAZUH_ATTACK_*` weights, the `WAZUH_VULN_*`, `WAZUH_THREAT_INTEL_*` and `WAZUH_MASK_*` settings, `WAZUH_SIGMA_STAGING_DIR` and `WAZUH_EXPORT_DIR` (each must be an existing writable directory), `OPS_ALLOWED_IPS`, a `WAZUH_HOST`/`WAZUH_INDEXER_HOST` that contains a port or path, the clusters file and, in production, `AUTH_SECRET_KEY`. Each table below lists the checks that apply to that variable.
 
 `WAZUH_HOST`, `WAZUH_USER` and `WAZUH_PASS` must be non-empty: if any is missing, startup fails with `Required Wazuh Manager settings are not set: <names>`. Whether the Manager is reachable and the credentials are valid is not checked at startup; a wrong host or password shows up on the first tool call (see [Troubleshooting](TROUBLESHOOTING.md#tool-calls-fail-with-connection-errors)).
 
@@ -94,7 +94,7 @@ The Indexer is required for alert search, alert aggregation, vulnerability tools
 | `AUTH_SECRET_KEY` | random per process (outside production) | Signs JWTs and hashes API keys. **Required when `ENVIRONMENT=production` and `AUTH_MODE` is not `none`.** In production it must be at least 32 characters and must not look like a placeholder (containing `change_me`, `changeme`, `your-secret` or `example`, or starting with `<`). Use the same value on every instance. Generate with `openssl rand -hex 32` |
 | `TOKEN_LIFETIME_HOURS` | `24` | Lifetime of JWTs issued by `POST /auth/token` (1–8760) |
 | `MCP_API_KEY` | *(none)* | A single API key: `wazuh_` followed by 43 URL-safe characters (49 in total). Generate with `python -c "import secrets; print('wazuh_' + secrets.token_urlsafe(32))"`. A value in any other format stops the server at startup |
-| `MCP_API_KEY_SCOPES` | `wazuh:read` | Space-separated scopes for `MCP_API_KEY`: `wazuh:read`, `wazuh:write`. Unknown scopes are dropped. Add `wazuh:write` to allow the active-response tools |
+| `MCP_API_KEY_SCOPES` | `wazuh:read` | Space-separated scopes for `MCP_API_KEY`: `wazuh:read`, `wazuh:write`. Unknown scopes are dropped. Add `wazuh:write` to allow the active-response tools and the two file-writing tools |
 | `API_KEYS` | *(none)* | JSON array of keys with individual scopes (see [Multiple API keys](#multiple-api-keys)). Ignored when `MCP_API_KEY` is set. Invalid JSON, or anything other than a non-empty array of objects, stops the server at startup |
 | `AUTHLESS_ALLOW_WRITE` | `false` | *Opt-in.* With `AUTH_MODE=none`, grant `wazuh:write` to every caller. Otherwise authless callers are read-only |
 
@@ -407,8 +407,8 @@ Variables not listed on this page are not read by the server. In particular, `VE
 
 | Scope | Tools | Covers |
 |-------|-------|--------|
-| `wazuh:read` | 47 (48 with threat intel on) | Alerts, agents, vulnerabilities, analysis, compliance, system monitoring, and the `wazuh_check_*` verification tools |
-| `wazuh:write` | 14 | Active response (block, isolate, kill, disable user, quarantine, restart, generic command) and the matching rollback tools |
+| `wazuh:read` | 61 (62 with threat intel on) | Alerts, agents, vulnerabilities, analysis, compliance, system monitoring, and the `wazuh_check_*` verification tools |
+| `wazuh:write` | 14 (up to 16) | Active response (block, isolate, kill, disable user, quarantine, restart, generic command) and the matching rollback tools. Also `save_sigma_rule` and `export_wazuh_alerts`, each listed only when its directory is set |
 
 - **Fail-closed:** a token without a scope claim is read-only.
 - **Enforcement:** `tools/list` returns only the tools the token may call, and `tools/call` checks the scope before running anything. A refusal comes back as an `isError` tool result.

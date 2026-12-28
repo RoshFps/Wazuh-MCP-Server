@@ -159,7 +159,9 @@ on every replica.
 Two scopes exist: `wazuh:read` and `wazuh:write`. Enforcement is in `handle_tools_call`
 (`server.py`):
 
-- `WRITE_SCOPE_TOOLS` lists the 14 state-changing tools: `wazuh_block_ip`,
+- `WRITE_SCOPE_TOOLS` lists the 14 state-changing active-response tools and two tools that only
+  write a file to an operator-configured directory on the server (`save_sigma_rule`,
+  `export_wazuh_alerts`). The 14: `wazuh_block_ip`,
   `wazuh_isolate_host`, `wazuh_kill_process`, `wazuh_disable_user`, `wazuh_quarantine_file`,
   `wazuh_active_response`, `wazuh_firewall_drop`, `wazuh_host_deny`, `wazuh_restart`,
   `wazuh_unisolate_host`, `wazuh_enable_user`, `wazuh_restore_file`, `wazuh_firewall_allow`,
@@ -348,7 +350,8 @@ The Indexer account needs search access to `wazuh-alerts-*` and
 `wazuh-states-vulnerabilities-*` on 4.x (plus `wazuh-states-inventory-packages-*`,
 `wazuh-states-inventory-processes-*` and `wazuh-states-inventory-system-*` for
 `search_installed_software` and `search_process_inventory`), and to `wazuh-findings-v5*`, `wazuh-events-v5*`,
-`wazuh-states-*` and `wazuh-threatintel-rules` on 5.x (prefixed with the remote cluster name
+`wazuh-states-*`, `wazuh-threatintel-rules`, `wazuh-threatintel-decoders` and
+`wazuh-active-responses*` on 5.x (prefixed with the remote cluster name
 when `ccs_prefix` is used), and `cluster:monitor/health` for the `/ready` probe
 (`GET /_cluster/health`). On 5.x the `wazuh_check_*` tools also read `wazuh-active-responses*`.
 It needs write access only if you enable 5.x active-response requests: the `index` action group
