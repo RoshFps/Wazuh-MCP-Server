@@ -21,6 +21,7 @@ TOOLSETS: Dict[str, FrozenSet[str]] = {
             "get_alerts_aggregated",
             "analyze_alert_patterns",
             "search_security_events",
+            "get_fim_events",
         }
     ),
     "agents": frozenset(

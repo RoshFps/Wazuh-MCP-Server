@@ -1,6 +1,6 @@
 # Tool Reference
 
-Reference for the MCP tools exposed by the current `main` branch of Wazuh MCP Server, which registers 66 tools. Release 5.3.0 has 61 of them; the [changelog](../../CHANGELOG.md) lists what was added since under *Unreleased*. `lookup_threat_intel` is added when `WAZUH_THREAT_INTEL=true`, and `list_wazuh_clusters` only in multi-cluster mode (see [Multi-cluster routing](#multi-cluster-routing)).
+Reference for the MCP tools exposed by the current `main` branch of Wazuh MCP Server, which registers 67 tools. Release 5.3.0 has 61 of them; the [changelog](../../CHANGELOG.md) lists what was added since under *Unreleased*. `lookup_threat_intel` is added when `WAZUH_THREAT_INTEL=true`, and `list_wazuh_clusters` only in multi-cluster mode (see [Multi-cluster routing](#multi-cluster-routing)).
 
 Every parameter, type, default and limit on these pages is taken from the server's `tools/list` output and the handler code in `src/wazuh_mcp_server/server.py`. Example outputs were produced by running the real handlers against stubbed Wazuh Manager and Indexer responses.
 
@@ -10,7 +10,7 @@ Supported Wazuh versions: 4.8.0 – 4.14.12 and 5.0.0. Where a tool behaves diff
 
 | Page | Toolset(s) | Tools |
 |------|-----------|-------|
-| [Alerts](alerts.md) | `alerts` | 5 |
+| [Alerts](alerts.md) | `alerts` | 6 |
 | [Agents](agents.md) | `agents` | 12 |
 | [Vulnerabilities](vulnerabilities.md) | `vulnerabilities` | 5 |
 | [Security analysis](security-analysis.md) | `analysis`, `web_search`, `threat_intel` | 9 |
@@ -31,6 +31,7 @@ Scope `read` means the tool needs the `wazuh:read` scope; `write` means it needs
 | `get_alerts_aggregated` | read | Indexer | [alerts](alerts.md#get_alerts_aggregated) |
 | `analyze_alert_patterns` | read | Indexer | [alerts](alerts.md#analyze_alert_patterns) |
 | `search_security_events` | read | Indexer | [alerts](alerts.md#search_security_events) |
+| `get_fim_events` | read | Indexer | [alerts](alerts.md#get_fim_events) |
 | `get_wazuh_agents` | read | Manager API | [agents](agents.md#get_wazuh_agents) |
 | `get_wazuh_running_agents` | read | Manager API | [agents](agents.md#get_wazuh_running_agents) |
 | `check_agent_health` | read | Manager API | [agents](agents.md#check_agent_health) |

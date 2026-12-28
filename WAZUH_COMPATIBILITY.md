@@ -69,7 +69,7 @@ findings. On 5.x the tools read the Indexer instead and return the same response
 | Data | Wazuh 4.x | Wazuh 5.x |
 |---|---|---|
 | Alerts | `wazuh-alerts-*` | `wazuh-findings-v5*`; `wazuh.agent.*`, `wazuh.rule.*`, `@timestamp`, `source.ip`, `destination.ip` |
-| FIM "deleted" evidence | FIM alerts in `wazuh-alerts-*` | FIM events in `wazuh-events-v5*` (`event.dataset: wazuh.fim`) |
+| FIM events and "deleted" evidence | FIM alerts in `wazuh-alerts-*` (`syscheck.*`) | FIM events in `wazuh-events-v5*` (`event.dataset: wazuh.fim`, `file.*`, `registry.*`) |
 | Vulnerabilities | `wazuh-states-vulnerabilities-*` | `wazuh-states-vulnerabilities`; agent fields under `wazuh.agent` |
 | Processes, ports, packages, services, hotfixes, OS | `GET /syscollector/{agent_id}/*` | `wazuh-states-inventory-processes`, `-ports`, `-packages`, `-services`, `-hotfixes`, `-system` |
 | SCA | `GET /sca/{agent_id}`, `/sca/{agent_id}/checks/{policy_id}` | `wazuh-states-sca`, aggregated per policy |
@@ -235,7 +235,7 @@ On Wazuh 5.x:
 | Index or data stream | Used for |
 |---|---|
 | `wazuh-findings-v5*` | Alert search, summaries, aggregations, threat and compliance evidence |
-| `wazuh-events-v5*` | FIM "deleted" evidence for `wazuh_check_file_quarantine` |
+| `wazuh-events-v5*` | `get_fim_events`; FIM "deleted" evidence for `wazuh_check_file_quarantine` |
 | `wazuh-states-vulnerabilities` | Vulnerability tools |
 | `wazuh-states-inventory-processes`, `-ports`, `-packages` | `get_agent_processes`, `get_agent_ports`, `get_agent_packages`, `wazuh_check_process`, `search_process_inventory`, `search_installed_software` |
 | `wazuh-states-inventory-services`, `-hotfixes`, `-system` | `get_agent_services`, `get_agent_hotfixes`, `get_agent_os` |

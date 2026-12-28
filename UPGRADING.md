@@ -4,15 +4,16 @@
 
 No configuration changes are required: a 5.3.0 configuration starts unchanged.
 
-**More tools in the `agents` toolset.** All are read-only (`wazuh:read`); hide any of them with `WAZUH_DISABLED_TOOLS`.
+**More tools**, in the `agents` and `alerts` toolsets. All are read-only (`wazuh:read`); hide any of them with `WAZUH_DISABLED_TOOLS`.
 
 | Tool | Needs |
 |------|-------|
 | `search_installed_software`, `search_process_inventory` | `WAZUH_INDEXER_HOST` and the inventory indices (Wazuh 4.13.0 or later, or 5.x) |
 | `get_agent_services` | Wazuh 4.14.0 or later, or 5.x |
 | `get_agent_hotfixes`, `get_agent_os` | Nothing new |
+| `get_fim_events` | `WAZUH_INDEXER_HOST` |
 
-The catalogue grows from 61 to 66 tools (about 47 KB). If a small model struggles with it, trim it with `WAZUH_TOOLSETS` or `WAZUH_DISABLED_TOOLS`.
+The catalogue grows from 61 to 67 tools (about 49 KB). If a small model struggles with it, trim it with `WAZUH_TOOLSETS` or `WAZUH_DISABLED_TOOLS`.
 
 **Permissions.** The Manager API user needs nothing new (`syscollector:read`, as before). The Indexer user needs read access to `wazuh-states-inventory-packages-*`, `wazuh-states-inventory-processes-*` and `wazuh-states-inventory-system-*` on 4.x for the two fleet searches; on 5.x `wazuh-states-*` already covers the indices the new tools read.
 
