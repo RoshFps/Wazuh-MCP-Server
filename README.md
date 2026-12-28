@@ -18,31 +18,24 @@ An open-source [Model Context Protocol](https://modelcontextprotocol.io/) server
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.alokemajumder%2Fwazuh--mcp--server-6E56CF)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.alokemajumder/wazuh-mcp-server)
 [![Glama](https://glama.ai/mcp/servers/alokemajumder/Wazuh-MCP-Server/badges/score.svg)](https://glama.ai/mcp/servers/alokemajumder/Wazuh-MCP-Server)
 
-[Website](https://wazuhmcp.alokemajumder.com) · [What you can ask](#what-you-can-ask) · [Quick Start](#quick-start) · [Clients](#connecting-clients) · [Tools](#tools) · [Security](#security-model) · [Configuration](#configuration) · [Docs](#documentation) · [Changelog](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/CHANGELOG.md) · [Upgrading](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/UPGRADING.md)
+[Website](https://wazuhmcp.alokemajumder.com) · [Why this one](#why-this-one) · [Quick Start](#quick-start) · [Clients](#connecting-clients) · [Tools](#tools) · [Security](#security-model) · [What you can ask](#what-you-can-ask) · [Configuration](#configuration) · [Docs](#documentation) · [Changelog](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/CHANGELOG.md) · [Upgrading](https://github.com/alokemajumder/Wazuh-MCP-Server/blob/main/UPGRADING.md)
 
 </div>
 
 ---
 
-## What you can ask
+## Why this one
 
-The server does not call a model. It gives the model you choose a set of tools, and the model picks them from a plain-language request:
+- **One server for Wazuh 4.8 through 5.0.** The version is detected from the Manager and each tool reads the right API or index for it. Checked against the Wazuh API specifications in CI and against live 4.14 and 5.0 data.
+- **It tells you when an answer is incomplete.** Failed shards, unreadable sources, truncation and unmapped fields end a result with a completeness notice. A model cannot mistake "I could not look" for "nothing there".
+- **Your names and addresses can stay out of the model.** With masking on, internal IPs, hosts, users and domains reach the model as stable tokens that still work as tool arguments. Attacker indicators stay readable.
+- **It can act, with brakes.** Block, isolate, kill, disable and quarantine through Wazuh active response. Every action has a rollback tool and a verification tool, refuses protected targets, needs the separate `wazuh:write` scope, waits for `confirm=true` in production, and is audit-logged.
+- **From alert to detection in one conversation.** Look up why a rule fired, hunt with 12 named hunts, score beaconing, follow an attack along the ATT&CK tactics, then draft a Sigma rule from what you found, test it on your own data and stage it for review.
+- **Patch what is being exploited, not what scores highest.** Open CVEs ranked by CISA KEV and FIRST EPSS evidence, joined to the hosts that have them. The feeds are downloaded whole, so your CVE list never leaves the server.
+- **Runs the way you work.** `wazuh-mcp-server --stdio` for a desktop client or an editor. HTTP with OAuth and OpenID Connect sign-in for a team. A ready vLLM + Open WebUI stack when nothing may leave the network, which is also the default: no outside call is made until you turn one on.
+- **Built to be trusted with a SIEM.** 75 tools, read-only by default, closed input schemas, credentials redacted from every result, over 1,900 tests, and a [security model](#security-model) written down.
 
-| You ask | The model calls |
-|---------|-----------------|
-| "What changed under `/etc` on the web servers last night, and who changed it?" | `get_fim_events` |
-| "Is this week worse than last week, and which rules are driving it?" | `get_alert_trends` |
-| "Show me everything 45.155.205.9 did, in order." | `get_entity_timeline` |
-| "Is anything on the network calling out at regular intervals?" | `detect_beaconing` |
-| "Hunt for encoded PowerShell over the last 7 days." | `run_threat_hunt` |
-| "Why did rule 5710 fire, and what does it match?" | `search_wazuh_rules` |
-| "Which hosts still have OpenSSL 3.0 installed?" | `search_installed_software` |
-| "Which of our open CVEs are being exploited in the wild?" | `get_vulnerability_priorities` |
-| "Where do we stand on ISO 27001 Annex A?" | `get_iso27001_dashboard`, `get_iso27001_gap_analysis` |
-| "Draft a detection for what that rule has been catching, and test it." | `draft_sigma_rule`, `test_sigma_rule` |
-| "Block that address and confirm the block is in place." | `wazuh_block_ip`, `wazuh_check_blocked_ip` (needs the `wazuh:write` scope) |
-
-There are 75 tools in 8 toolsets (plus an opt-in threat-intel lookup in a ninth), 10 guided prompts for SOC workflows (alert triage, incident response, brute force, IOC investigation, shift handover and more), 7 resources and 3 resource templates. The full list is under [Tools](#tools).
+[Get it running](#quick-start) in a few minutes, or see [what you can ask it](#what-you-can-ask).
 
 ## How it fits together
 
@@ -66,7 +59,7 @@ flowchart LR
 
 One container between your MCP client and Wazuh. It holds the Wazuh credentials, so the model and the client never do, and every request passes the same checks on the way in and the same filters on the way out.
 
-## Highlights
+## What it covers
 
 | Area | What you get |
 |------|--------------|
@@ -369,6 +362,28 @@ Requires Python 3.11 or later.
 | `/.well-known/oauth-protected-resource` | GET | Protected-resource metadata (RFC 9728), `AUTH_MODE=oauth` only |
 | `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/oauth/register`, `/oauth/callback` | GET/POST | OAuth endpoints, `AUTH_MODE=oauth` only (`/oauth/register` requires `OAUTH_ENABLE_DCR=true` and no `OAUTH_IDP_ISSUER`; `/oauth/callback` is the OpenID Connect redirect URI and needs `OAUTH_IDP_ISSUER`) |
 | `/docs`, `/redoc`, `/openapi.json` | GET | OpenAPI documentation; off in production unless `API_DOCS_ENABLED=true` |
+
+---
+
+## What you can ask
+
+The server does not call a model. It gives the model you choose a set of tools, and the model picks them from a plain-language request:
+
+| You ask | The model calls |
+|---------|-----------------|
+| "What changed under `/etc` on the web servers last night, and who changed it?" | `get_fim_events` |
+| "Is this week worse than last week, and which rules are driving it?" | `get_alert_trends` |
+| "Show me everything 45.155.205.9 did, in order." | `get_entity_timeline` |
+| "Is anything on the network calling out at regular intervals?" | `detect_beaconing` |
+| "Hunt for encoded PowerShell over the last 7 days." | `run_threat_hunt` |
+| "Why did rule 5710 fire, and what does it match?" | `search_wazuh_rules` |
+| "Which hosts still have OpenSSL 3.0 installed?" | `search_installed_software` |
+| "Which of our open CVEs are being exploited in the wild?" | `get_vulnerability_priorities` |
+| "Where do we stand on ISO 27001 Annex A?" | `get_iso27001_dashboard`, `get_iso27001_gap_analysis` |
+| "Draft a detection for what that rule has been catching, and test it." | `draft_sigma_rule`, `test_sigma_rule` |
+| "Block that address and confirm the block is in place." | `wazuh_block_ip`, `wazuh_check_blocked_ip` (needs the `wazuh:write` scope) |
+
+The 10 guided prompts (alert triage, incident response, brute force, IOC investigation, shift handover and more) chain these into full workflows. The full list is under [Tools](#tools).
 
 ---
 
