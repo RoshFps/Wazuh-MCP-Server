@@ -1,6 +1,6 @@
 # Tool Reference
 
-Reference for the MCP tools exposed by the current `main` branch of Wazuh MCP Server, which registers 67 tools. Release 5.3.0 has 61 of them; the [changelog](../../CHANGELOG.md) lists what was added since under *Unreleased*. `lookup_threat_intel` is added when `WAZUH_THREAT_INTEL=true`, and `list_wazuh_clusters` only in multi-cluster mode (see [Multi-cluster routing](#multi-cluster-routing)).
+Reference for the MCP tools exposed by the current `main` branch of Wazuh MCP Server, which registers 69 tools. Release 5.3.0 has 61 of them; the [changelog](../../CHANGELOG.md) lists what was added since under *Unreleased*. `lookup_threat_intel` is added when `WAZUH_THREAT_INTEL=true`, and `list_wazuh_clusters` only in multi-cluster mode (see [Multi-cluster routing](#multi-cluster-routing)).
 
 Every parameter, type, default and limit on these pages is taken from the server's `tools/list` output and the handler code in `src/wazuh_mcp_server/server.py`. Example outputs were produced by running the real handlers against stubbed Wazuh Manager and Indexer responses.
 
@@ -15,7 +15,7 @@ Supported Wazuh versions: 4.8.0 – 4.14.12 and 5.0.0. Where a tool behaves diff
 | [Vulnerabilities](vulnerabilities.md) | `vulnerabilities` | 5 |
 | [Security analysis](security-analysis.md) | `analysis`, `web_search`, `threat_intel` | 9 |
 | [Compliance and reporting](compliance-reporting.md) | `compliance` | 6 |
-| [System monitoring](system-monitoring.md) | `system` | 9 (+ `list_wazuh_clusters`) |
+| [System monitoring](system-monitoring.md) | `system` | 11 (+ `list_wazuh_clusters`) |
 | [Manager logs](log-management.md) | `system` | 2 |
 | [Active response](active-response.md) | `response` | 19 |
 | [Prompts and analysis rules](prompts.md) | (prompts) | 10 prompts, 1 guide resource |
@@ -69,6 +69,8 @@ Scope `read` means the tool needs the `wazuh:read` scope; `write` means it needs
 | `get_wazuh_cluster_health` | read | Manager API | [system-monitoring](system-monitoring.md#get_wazuh_cluster_health) |
 | `get_wazuh_cluster_nodes` | read | Manager API | [system-monitoring](system-monitoring.md#get_wazuh_cluster_nodes) |
 | `get_wazuh_rules_summary` | read | Manager API | [system-monitoring](system-monitoring.md#get_wazuh_rules_summary) |
+| `search_wazuh_rules` | read | Manager API (5.x: Indexer) | [system-monitoring](system-monitoring.md#search_wazuh_rules) |
+| `search_wazuh_decoders` | read | Manager API (5.x: Indexer) | [system-monitoring](system-monitoring.md#search_wazuh_decoders) |
 | `get_wazuh_remoted_stats` | read | Manager API | [system-monitoring](system-monitoring.md#get_wazuh_remoted_stats) |
 | `get_wazuh_log_collector_stats` | read | Manager API | [system-monitoring](system-monitoring.md#get_wazuh_log_collector_stats) |
 | `validate_wazuh_connection` | read | Manager API | [system-monitoring](system-monitoring.md#validate_wazuh_connection) |

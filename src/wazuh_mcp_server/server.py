@@ -46,6 +46,8 @@ from wazuh_mcp_server.monitoring import ACTIVE_CONNECTIONS, setup_monitoring_mid
 from wazuh_mcp_server.process_inventory import GROUPS as PROCESS_GROUPS
 from wazuh_mcp_server.process_inventory import search_processes
 from wazuh_mcp_server.resilience import GracefulShutdown
+from wazuh_mcp_server.ruleset import MAX_WINDOW as RULESET_MAX_WINDOW
+from wazuh_mcp_server.ruleset import search_decoders, search_rules
 from wazuh_mcp_server.security import (
     MAX_JSON_DEPTH,
     RateLimiter,
@@ -2088,6 +2090,45 @@ def _inventory_number(arguments: Dict[str, Any], name: str, max_val: int = 2**32
 
 
 _SHA256 = _re.compile(r"[A-Fa-f0-9]{64}")
+# The Wazuh Manager's own rules for these parameters (api/validator.py), so a bad value is
+# refused here with a reason instead of coming back as an HTTP 400
+_RULESET_SEARCH = (_re.compile(r"[^;|&^*>]{1,128}"), "any text without ; | & ^ * >")
+_RULESET_NAME = (_re.compile(r"[A-Za-z0-9_.\-/%]{1,128}"), "letters, digits and _ . - / %")
+_RULESET_GROUP = (_re.compile(r"[A-Za-z0-9_.\-]{1,128}"), "letters, digits and _ . -")
+_RULESET_FILE = (_re.compile(r"[A-Za-z0-9_\-]{1,124}\.xml"), "a file name such as 0095-sshd_rules.xml")
+_MITRE_ID = (_re.compile(r"T[0-9]{4}(\.[0-9]{3})?"), "a technique ID such as T1110 or T1110.001")
+
+
+def _ruleset_text(arguments: Dict[str, Any], name: str, rule) -> Optional[str]:
+    value = arguments.get(name)
+    if value is None or value == "":
+        return None
+    pattern, allowed = rule
+    if not isinstance(value, str) or not value.isprintable() or not pattern.fullmatch(value.strip()):
+        raise ToolValidationError(name, f"must be {allowed}", "Check the value")
+    return value.strip()
+
+
+def _ruleset_common(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    """The arguments search_wazuh_rules and search_wazuh_decoders share."""
+    status = arguments.get("status")
+    if status is not None and status not in ("enabled", "disabled"):
+        raise ToolValidationError("status", f"invalid value '{status}'", "Use enabled or disabled")
+    limit = validate_limit(arguments.get("limit"), min_val=1, max_val=100, default=20)
+    return {
+        "search": _ruleset_text(arguments, "search", _RULESET_SEARCH),
+        "filename": _ruleset_text(arguments, "filename", _RULESET_FILE),
+        "status": status,
+        "limit": limit,
+        "offset": validate_limit(
+            arguments.get("offset"), min_val=0, max_val=RULESET_MAX_WINDOW - limit, default=0, param_name="offset"
+        ),
+        "include_details": validate_boolean(
+            arguments.get("include_details"), default=True, param_name="include_details"
+        ),
+    }
+
+
 _FIM_ATTRIBUTE = _re.compile(r"[A-Za-z0-9_.]{1,64}")
 
 
@@ -2186,6 +2227,8 @@ READ_SCOPE_TOOLS = frozenset(
         "get_wazuh_cluster_health",
         "get_wazuh_cluster_nodes",
         "get_wazuh_rules_summary",
+        "search_wazuh_rules",
+        "search_wazuh_decoders",
         "search_wazuh_manager_logs",
         "get_wazuh_manager_error_logs",
         "get_wazuh_log_collector_stats",
@@ -3311,6 +3354,69 @@ async def handle_tools_list(params: Dict[str, Any], session: MCPSession) -> Dict
             "inputSchema": {"type": "object", "properties": {}, "required": []},
         },
         {
+            "name": "search_wazuh_rules",
+            "description": (
+                "Look up detection rules: what a rule matches and why it fires (its match, regex, parent rule and "
+                "frequency logic on Wazuh 4.x; its Sigma detection on 5.x), with its level, groups, MITRE ATT&CK "
+                "IDs and compliance mappings. Give rule_id for one rule, or filter by minimum level, group, MITRE "
+                "technique or text. Results are paged"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "rule_id": {"type": "string", "description": "Rule ID as shown in an alert (5.x: the rule UUID)"},
+                    "min_level": {"type": "integer", "minimum": 0, "maximum": 16, "description": "Level at least this"},
+                    "group": {"type": "string", "description": "Rule group (5.x: tag), e.g. authentication_failed"},
+                    "mitre": {"type": "string", "description": "ATT&CK technique ID, e.g. T1110 or T1110.001"},
+                    "search": {
+                        "type": "string",
+                        "description": "Text to find in the rule description (no ; | & ^ * >)",
+                    },
+                    "filename": {
+                        "type": "string",
+                        "description": "Wazuh 4.x only: the XML file, e.g. 0095-sshd_rules.xml",
+                    },
+                    "status": {"type": "string", "enum": ["enabled", "disabled"]},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+                    "offset": {"type": "integer", "minimum": 0, "default": 0},
+                    "include_details": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": "Include the matching logic; false returns a shorter list",
+                    },
+                },
+                "required": [],
+            },
+        },
+        {
+            "name": "search_wazuh_decoders",
+            "description": (
+                "Look up log decoders: which decoder parses a log source, its parent, and the patterns and fields it "
+                "extracts. Give name for one decoder (a 4.x name can have several entries, parent and children), or "
+                "search by text. Results are paged"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Exact decoder name, e.g. sshd"},
+                    "search": {"type": "string", "description": "Text to find in decoder names (no ; | & ^ * >)"},
+                    "filename": {
+                        "type": "string",
+                        "description": "Wazuh 4.x only: the XML file, e.g. 0310-ssh_decoders.xml",
+                    },
+                    "status": {"type": "string", "enum": ["enabled", "disabled"]},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+                    "offset": {"type": "integer", "minimum": 0, "default": 0},
+                    "include_details": {
+                        "type": "boolean",
+                        "default": True,
+                        "description": "Include the matching logic; false returns a shorter list",
+                    },
+                },
+                "required": [],
+            },
+        },
+        {
             "name": "get_wazuh_remoted_stats",
             "description": "Get Wazuh remoted (agent communication) statistics",
             "inputSchema": {"type": "object", "properties": {}, "required": []},
@@ -4431,6 +4537,29 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
             result = await wazuh_client.get_rules_summary()
             _success = True
             return _tool_result(f"Rules Summary:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name == "search_wazuh_rules":
+            rule_id = validate_rule_id(arguments.get("rule_id"))
+            min_level = None
+            if arguments.get("min_level") is not None:
+                min_level = validate_limit(arguments.get("min_level"), min_val=0, max_val=16, param_name="min_level")
+            result = await search_rules(
+                wazuh_client,
+                rule_id=rule_id,
+                min_level=min_level,
+                group=_ruleset_text(arguments, "group", _RULESET_GROUP),
+                mitre=_ruleset_text(arguments, "mitre", _MITRE_ID),
+                **_ruleset_common(arguments),
+            )
+            _success = True
+            return _tool_result(f"Rules:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name == "search_wazuh_decoders":
+            result = await search_decoders(
+                wazuh_client, name=_ruleset_text(arguments, "name", _RULESET_NAME), **_ruleset_common(arguments)
+            )
+            _success = True
+            return _tool_result(f"Decoders:\n{json.dumps(result, indent=2, default=str)}")
 
         elif tool_name == "get_wazuh_remoted_stats":
             result = await wazuh_client.get_remoted_stats()

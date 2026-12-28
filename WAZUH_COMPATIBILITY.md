@@ -73,7 +73,8 @@ findings. On 5.x the tools read the Indexer instead and return the same response
 | Vulnerabilities | `wazuh-states-vulnerabilities-*` | `wazuh-states-vulnerabilities`; agent fields under `wazuh.agent` |
 | Processes, ports, packages, services, hotfixes, OS | `GET /syscollector/{agent_id}/*` | `wazuh-states-inventory-processes`, `-ports`, `-packages`, `-services`, `-hotfixes`, `-system` |
 | SCA | `GET /sca/{agent_id}`, `/sca/{agent_id}/checks/{policy_id}` | `wazuh-states-sca`, aggregated per policy |
-| Rules summary | `GET /rules` | `wazuh-threatintel-rules` |
+| Rules summary and lookup | `GET /rules` | `wazuh-threatintel-rules` |
+| Decoder lookup | `GET /decoders` | `wazuh-threatintel-decoders` |
 | Manager logs | `GET /manager/logs` | `GET /cluster/{node_id}/logs` |
 | Statistics | `GET /manager/stats`, `/stats/analysisd`, `/stats/remoted` | `GET /cluster/{node_id}/daemons/stats` |
 | Manager restart | `PUT /manager/restart` | `PUT /cluster/restart?nodes_list=<this node>` |
@@ -123,7 +124,7 @@ What is different on 5.x:
 - **Without the Indexer**, only the agent, cluster, log, statistics and restart tools work.
 
 The Indexer account needs read access to `wazuh-findings-v5*`, `wazuh-events-v5*`,
-`wazuh-states-*`, `wazuh-threatintel-rules` and `wazuh-active-responses*`, and, when
+`wazuh-states-*`, `wazuh-threatintel-rules`, `wazuh-threatintel-decoders` and `wazuh-active-responses*`, and, when
 `WAZUH_AR_REQUEST_STREAM` is set, the `index` action group on that stream.
 
 ## Where data comes from
@@ -159,7 +160,8 @@ from the Wazuh API specification; use them to build a least-privilege API user (
 | `GET /syscheck/{agent_id}` | `syscheck:read` | `wazuh_check_file_quarantine` |
 | `GET /sca/{agent_id}` | `sca:read` | `run_compliance_check`, `perform_risk_assessment`, `generate_security_report`, ISO 27001 dashboard and control detail |
 | `GET /sca/{agent_id}/checks/{policy_id}` | `sca:read` | `get_sca_policy_checks` |
-| `GET /rules` | `rules:read` | `get_wazuh_rules_summary` |
+| `GET /rules` | `rules:read` | `get_wazuh_rules_summary`, `search_wazuh_rules` |
+| `GET /decoders` | `decoders:read` | `search_wazuh_decoders` |
 | `GET /manager/logs` | `manager:read` | `search_wazuh_manager_logs`, `get_wazuh_manager_error_logs` (`limit` up to 500), `check_vulnerability_pipeline` |
 | `GET /manager/configuration` | `manager:read` | `check_vulnerability_pipeline`: the `vulnerability-detection` section (`enabled`, `index-status`) |
 | `GET /manager/stats` | `manager:read` | `get_wazuh_statistics` |
@@ -240,7 +242,8 @@ On Wazuh 5.x:
 | `wazuh-states-inventory-processes`, `-ports`, `-packages` | `get_agent_processes`, `get_agent_ports`, `get_agent_packages`, `wazuh_check_process`, `search_process_inventory`, `search_installed_software` |
 | `wazuh-states-inventory-services`, `-hotfixes`, `-system` | `get_agent_services`, `get_agent_hotfixes`, `get_agent_os` |
 | `wazuh-states-sca` | SCA, compliance and ISO 27001 tools |
-| `wazuh-threatintel-rules` | `get_wazuh_rules_summary` |
+| `wazuh-threatintel-rules` | `get_wazuh_rules_summary`, `search_wazuh_rules` |
+| `wazuh-threatintel-decoders` | `search_wazuh_decoders` |
 | `wazuh-active-responses*` | `wazuh_check_blocked_ip`, `wazuh_check_agent_isolation`, `wazuh_check_user_status`, with the events the responses refer to |
 | `WAZUH_AR_REQUEST_STREAM` (a `wazuh-findings-v5-<name>` data stream) | The only index the server writes to: active-response requests (`PUT <stream>/_create/<id>`), when set |
 
@@ -299,7 +302,7 @@ curl -s http://localhost:3000/ready
 
 # Wazuh 5.x: the Indexer account can read the indices the tools use
 curl -s --cacert "$WAZUH_CA_BUNDLE" -u "$WAZUH_INDEXER_USER:$WAZUH_INDEXER_PASS" \
-  "https://$WAZUH_INDEXER_HOST:9200/_cat/indices/wazuh-findings-v5*,wazuh-events-v5*,wazuh-states-*,wazuh-threatintel-rules,wazuh-active-responses*?v"
+  "https://$WAZUH_INDEXER_HOST:9200/_cat/indices/wazuh-findings-v5*,wazuh-events-v5*,wazuh-states-*,wazuh-threatintel-rules,wazuh-threatintel-decoders,wazuh-active-responses*?v"
 ```
 
 `data.api_version` from `GET /` is the version the server uses, unless `WAZUH_API_VERSION` is set.

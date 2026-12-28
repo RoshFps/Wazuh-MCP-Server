@@ -58,7 +58,17 @@ ENDPOINTS = {
     ("get", "/syscheck/{agent_id}"): (("q",), ("syscheck:read",)),
     ("get", "/sca/{agent_id}"): ((), ("sca:read",)),
     ("get", "/sca/{agent_id}/checks/{policy_id}"): ((), ("sca:read",)),
-    ("get", "/rules"): (("limit", "offset", "select"), ("rules:read",)),
+    (
+        "get",
+        "/rules",
+    ): (
+        ("limit", "offset", "select", "sort", "search", "rule_ids", "level", "group", "mitre", "filename", "status"),
+        ("rules:read",),
+    ),
+    (
+        "get",
+        "/decoders",
+    ): (("limit", "offset", "sort", "search", "decoder_names", "filename", "status"), ("decoders:read",)),
     ("get", "/manager/info"): ((), ("manager:read",)),
     ("get", "/manager/logs"): (("level", "limit", "search", "sort"), ("manager:read",)),
     ("get", "/manager/configuration"): (("section",), ("manager:read",)),

@@ -82,6 +82,8 @@ TOOLSETS: Dict[str, FrozenSet[str]] = {
             "get_wazuh_cluster_health",
             "get_wazuh_cluster_nodes",
             "get_wazuh_rules_summary",
+            "search_wazuh_rules",
+            "search_wazuh_decoders",
             "search_wazuh_manager_logs",
             "get_wazuh_manager_error_logs",
             "get_wazuh_log_collector_stats",
