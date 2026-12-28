@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from wazuh_mcp_server import __version__, completeness, soc_prompts
+from wazuh_mcp_server import __version__, alert_trends, completeness, soc_prompts
 from wazuh_mcp_server.api.wazuh_client import WazuhClient
 from wazuh_mcp_server.api.wazuh_indexer import IndexerNotConfiguredError
 from wazuh_mcp_server.attack_chains import find_chains as find_attack_chains
@@ -2096,6 +2096,33 @@ _RULESET_SEARCH = (_re.compile(r"[^;|&^*>]{1,128}"), "any text without ; | & ^ *
 _RULESET_NAME = (_re.compile(r"[A-Za-z0-9_.\-/%]{1,128}"), "letters, digits and _ . - / %")
 _RULESET_GROUP = (_re.compile(r"[A-Za-z0-9_.\-]{1,128}"), "letters, digits and _ . -")
 _RULESET_FILE = (_re.compile(r"[A-Za-z0-9_\-]{1,124}\.xml"), "a file name such as 0095-sshd_rules.xml")
+_COUNTRY = _re.compile(r"[^\W\d_](?:[^\W\d_]|[ .,'()\-]){1,63}")
+
+
+def _alert_selection(arguments: Dict[str, Any], with_srcip: bool = True) -> Dict[str, Any]:
+    """The alert filters the trend, geography and beaconing tools share."""
+    selection: Dict[str, Any] = {
+        "agent_id": validate_agent_id(arguments.get("agent_id")),
+        "rule_id": validate_rule_id(arguments.get("rule_id")),
+        "min_level": None,
+    }
+    if arguments.get("min_level") is not None:
+        selection["min_level"] = validate_limit(
+            arguments.get("min_level"), min_val=1, max_val=16, param_name="min_level"
+        )
+    if with_srcip:
+        selection["srcip"] = validate_ip_address(arguments.get("srcip"), param_name="srcip")
+    return selection
+
+
+def _alert_window(arguments: Dict[str, Any]) -> Tuple[str, str]:
+    start = validate_timestamp(arguments.get("start"), param_name="start")
+    end = validate_timestamp(arguments.get("end"), param_name="end") or "now"
+    if not start:
+        start = f"now-{_TIME_RANGE_MATH[validate_time_range(arguments.get('time_range'))]}"
+    return start, end
+
+
 _MITRE_ID = (_re.compile(r"T[0-9]{4}(\.[0-9]{3})?"), "a technique ID such as T1110 or T1110.001")
 
 
@@ -2211,6 +2238,9 @@ READ_SCOPE_TOOLS = frozenset(
         "analyze_security_threat",
         "get_entity_timeline",
         "get_attack_chains",
+        "get_alert_trends",
+        "get_alert_geo_distribution",
+        "detect_beaconing",
         "check_ioc_reputation",
         "search_external_context",
         "lookup_threat_intel",
@@ -3076,6 +3106,107 @@ async def handle_tools_list(params: Dict[str, Any], session: MCPSession) -> Dict
                         "description": "Only count alerts at or above this rule level",
                     },
                     "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+                },
+                "required": [],
+            },
+        },
+        {
+            "name": "get_alert_trends",
+            "description": (
+                "Alert volume over time, computed over every alert in the window. view=timeline: counts per time "
+                "bucket. view=compare: this window against the one before it, with the rules, agents and source "
+                "IPs that rose, fell or are new. view=baseline: mean and standard deviation per hour or day and "
+                "the buckets that stand out. view=heatmap: weekday by hour of day (UTC), to see scheduled activity. "
+                "Requires WAZUH_INDEXER_HOST"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "view": {"type": "string", "enum": ["timeline", "compare", "baseline", "heatmap"]},
+                    "time_range": {
+                        "type": "string",
+                        "enum": ["1h", "6h", "12h", "24h", "7d", "30d"],
+                        "description": "Window ending now. Default 24h (baseline and heatmap: 7d, at least 24h)",
+                    },
+                    "start": {"type": "string", "description": "timeline only: window start, ISO 8601 or date math"},
+                    "end": {"type": "string", "description": "timeline only: window end (default now)"},
+                    "interval": {
+                        "type": "string",
+                        "enum": ["hour", "day"],
+                        "default": "hour",
+                        "description": "baseline only: bucket size",
+                    },
+                    "agent_id": {"type": "string", "description": "Only this agent"},
+                    "rule_id": {"type": "string", "description": "Only this rule"},
+                    "min_level": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Level at least this"},
+                    "srcip": {"type": "string", "description": "Only this source IP"},
+                },
+                "required": ["view"],
+            },
+        },
+        {
+            "name": "get_alert_geo_distribution",
+            "description": (
+                "Where alerts come from: source countries by alert count, with the number of source IPs and agents "
+                "and the top IPs of each, from the GeoIP data Wazuh adds to alerts. Give country for its cities, "
+                "IPs and rules. Says how many alerts have no location. Requires WAZUH_INDEXER_HOST"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "country": {"type": "string", "description": "Country name as listed, e.g. Brazil"},
+                    "top": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+                    "time_range": {
+                        "type": "string",
+                        "enum": ["1h", "6h", "12h", "24h", "7d", "30d"],
+                        "default": "24h",
+                        "description": "Window ending now. Ignored when start is given",
+                    },
+                    "start": {"type": "string", "description": "Window start, ISO 8601 or date math (e.g. now-3d)"},
+                    "end": {"type": "string", "description": "Window end (default now)"},
+                    "agent_id": {"type": "string", "description": "Only this agent"},
+                    "rule_id": {"type": "string", "description": "Only this rule"},
+                    "min_level": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Level at least this"},
+                },
+                "required": [],
+            },
+        },
+        {
+            "name": "detect_beaconing",
+            "description": (
+                "Find addresses whose alerts arrive at regular intervals, the timing of malware that checks in on a "
+                "timer. Give ip to score one address; without it the busiest addresses of the window are scored. "
+                "Returns a 0 to 1 regularity score, the period and its jitter. Regular means automated, not "
+                "necessarily malicious. Requires WAZUH_INDEXER_HOST"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "ip": {"type": "string", "description": "Address to score"},
+                    "ip_field": {
+                        "type": "string",
+                        "enum": ["srcip", "dstip"],
+                        "default": "srcip",
+                        "description": "Whether the address is the source or the destination of the alerts",
+                    },
+                    "min_score": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "default": 0.6,
+                        "description": "Without ip: list only addresses scoring at least this",
+                    },
+                    "time_range": {
+                        "type": "string",
+                        "enum": ["1h", "6h", "12h", "24h", "7d", "30d"],
+                        "default": "24h",
+                        "description": "Window ending now. Ignored when start is given",
+                    },
+                    "start": {"type": "string", "description": "Window start, ISO 8601 or date math (e.g. now-3d)"},
+                    "end": {"type": "string", "description": "Window end (default now)"},
+                    "agent_id": {"type": "string", "description": "Only this agent"},
+                    "rule_id": {"type": "string", "description": "Only this rule"},
+                    "min_level": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Level at least this"},
                 },
                 "required": [],
             },
@@ -4396,6 +4527,73 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
             )
             _success = True
             return _tool_result(f"Attack Chains:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name == "get_alert_trends":
+            view = arguments.get("view")
+            if view not in alert_trends.VIEWS:
+                raise ToolValidationError(
+                    "view", f"invalid value '{view}'", "Use timeline, compare, baseline or heatmap"
+                )
+            long_view = view in ("baseline", "heatmap")
+            time_range = arguments.get("time_range") or ("7d" if long_view else "24h")
+            if time_range not in alert_trends.RANGES:
+                raise ToolValidationError(
+                    "time_range", f"invalid value '{time_range}'", "Use 1h, 6h, 12h, 24h, 7d or 30d"
+                )
+            if long_view and time_range in ("1h", "6h", "12h"):
+                raise ToolValidationError("time_range", f"{view} needs at least 24h", "Use 24h, 7d or 30d")
+            start = validate_timestamp(arguments.get("start"), param_name="start")
+            end = validate_timestamp(arguments.get("end"), param_name="end")
+            if (start or end) and view != "timeline":
+                raise ToolValidationError(
+                    "start", f"start and end are for view=timeline; {view} ends now", "Use time_range"
+                )
+            if end and not start:
+                raise ToolValidationError("end", "needs start", "Give start as well, or use time_range")
+            interval = arguments.get("interval") or "hour"
+            if interval not in ("hour", "day"):
+                raise ToolValidationError("interval", f"invalid value '{interval}'", "Use hour or day")
+            selection = _alert_selection(arguments)
+            if getattr(wazuh_client, "_indexer_client", None) is None:
+                raise IndexerNotConfiguredError()
+            result = await alert_trends.alert_trends(
+                wazuh_client, view, time_range, start=start, end=end, interval=interval, **selection
+            )
+            _success = True
+            return _tool_result(f"Alert Trends:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name == "get_alert_geo_distribution":
+            country = arguments.get("country") or None
+            if country is not None and not (isinstance(country, str) and _COUNTRY.fullmatch(country.strip())):
+                raise ToolValidationError("country", "must be a country name", "Provide e.g. Brazil")
+            top = validate_limit(arguments.get("top"), min_val=1, max_val=100, default=20, param_name="top")
+            start, end = _alert_window(arguments)
+            selection = _alert_selection(arguments, with_srcip=False)
+            if getattr(wazuh_client, "_indexer_client", None) is None:
+                raise IndexerNotConfiguredError()
+            result = await alert_trends.geo_distribution(
+                wazuh_client, start, end, country=country.strip() if country else None, top=top, **selection
+            )
+            _success = True
+            return _tool_result(f"Alert Geography:\n{json.dumps(result, indent=2, default=str)}")
+
+        elif tool_name == "detect_beaconing":
+            ip = validate_ip_address(arguments.get("ip"), param_name="ip")
+            ip_field = arguments.get("ip_field") or "srcip"
+            if ip_field not in alert_trends.IP_FIELDS:
+                raise ToolValidationError("ip_field", f"invalid value '{ip_field}'", "Use srcip or dstip")
+            min_score = arguments.get("min_score", 0.6)
+            if isinstance(min_score, bool) or not isinstance(min_score, (int, float)) or not 0 <= min_score <= 1:
+                raise ToolValidationError("min_score", "must be a number from 0 to 1", "Provide e.g. 0.6")
+            start, end = _alert_window(arguments)
+            selection = _alert_selection(arguments, with_srcip=False)
+            if getattr(wazuh_client, "_indexer_client", None) is None:
+                raise IndexerNotConfiguredError()
+            result = await alert_trends.detect_beaconing(
+                wazuh_client, start, end, ip=ip, ip_field=ip_field, min_score=float(min_score), **selection
+            )
+            _success = True
+            return _tool_result(f"Beaconing:\n{json.dumps(result, indent=2, default=str)}")
 
         elif tool_name == "analyze_security_threat":
             indicator_type = validate_indicator_type(arguments.get("indicator_type"))

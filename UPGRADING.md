@@ -4,18 +4,18 @@
 
 No configuration changes are required: a 5.3.0 configuration starts unchanged.
 
-**More tools**, in the `agents`, `alerts` and `system` toolsets. All are read-only (`wazuh:read`); hide any of them with `WAZUH_DISABLED_TOOLS`.
+**More tools**, in the `agents`, `alerts`, `analysis` and `system` toolsets. All are read-only (`wazuh:read`); hide any of them with `WAZUH_DISABLED_TOOLS`.
 
 | Tool | Needs |
 |------|-------|
 | `search_installed_software`, `search_process_inventory` | `WAZUH_INDEXER_HOST` and the inventory indices (Wazuh 4.13.0 or later, or 5.x) |
 | `get_agent_services` | Wazuh 4.14.0 or later, or 5.x |
 | `get_agent_hotfixes`, `get_agent_os` | Nothing new |
-| `get_fim_events` | `WAZUH_INDEXER_HOST` |
+| `get_fim_events`, `get_alert_trends`, `get_alert_geo_distribution`, `detect_beaconing` | `WAZUH_INDEXER_HOST` |
 | `search_wazuh_rules` | Nothing new on 4.x; on 5.x, Indexer read access to `wazuh-threatintel-rules` (as `get_wazuh_rules_summary`) |
 | `search_wazuh_decoders` | 4.x: `decoders:read` for the Manager API user. 5.x: Indexer read access to `wazuh-threatintel-decoders` |
 
-The catalogue grows from 61 to 69 tools (about 51 KB). If a small model struggles with it, trim it with `WAZUH_TOOLSETS` or `WAZUH_DISABLED_TOOLS`.
+The catalogue grows from 61 to 72 tools (about 55 KB). If a small model struggles with it, trim it with `WAZUH_TOOLSETS` or `WAZUH_DISABLED_TOOLS`.
 
 **Permissions.** The Manager API user needs `decoders:read` for `search_wazuh_decoders` and nothing else new. The Indexer user needs read access to `wazuh-states-inventory-packages-*`, `wazuh-states-inventory-processes-*` and `wazuh-states-inventory-system-*` on 4.x for the two fleet searches; on 5.x `wazuh-states-*` already covers the indices the new tools read.
 
