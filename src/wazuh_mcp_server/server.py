@@ -2109,7 +2109,11 @@ def _inventory_number(arguments: Dict[str, Any], name: str, max_val: int = 2**32
 _SHA256 = _re.compile(r"[A-Fa-f0-9]{64}")
 # The Wazuh Manager's own rules for these parameters (api/validator.py), so a bad value is
 # refused here with a reason instead of coming back as an HTTP 400
-_RULESET_SEARCH = (_re.compile(r"[^;|&^*>]{1,128}"), "any text without ; | & ^ * >")
+# A leading "-" is the Manager's "does not contain": it would return every rule but the ones asked for
+_RULESET_SEARCH = (
+    _re.compile(r"[^;|&^*>\-][^;|&^*>]{0,127}"),
+    "any text without ; | & ^ * > that does not start with -",
+)
 _RULESET_NAME = (_re.compile(r"[A-Za-z0-9_.\-/%]{1,128}"), "letters, digits and _ . - / %")
 _RULESET_GROUP = (_re.compile(r"[A-Za-z0-9_.\-]{1,128}"), "letters, digits and _ . -")
 _RULESET_FILE = (_re.compile(r"[A-Za-z0-9_\-]{1,124}\.xml"), "a file name such as 0095-sshd_rules.xml")
@@ -2223,6 +2227,10 @@ threat_intel = ThreatIntel.from_env()
 
 # Masking of the organisation's own identifiers in results (off unless WAZUH_MASK_OUTPUT=internal)
 output_masker = Masker.from_env()
+if output_masker is not None:
+    import wazuh_mcp_server.gcf_format as _gcf_format
+
+    _gcf_format.before_encoding = output_masker.mask_data
 # Where save_sigma_rule may write; unset, the tool is not listed. A bad path stops startup.
 sigma_staging = sigma_rules.staging_dir()
 # Where export_wazuh_alerts may write; unset, the tool is not listed. A bad path stops startup.

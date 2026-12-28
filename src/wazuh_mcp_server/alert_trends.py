@@ -29,11 +29,13 @@ _DOUBLE = {"1h": "2h", "6h": "12h", "12h": "24h", "24h": "48h", "7d": "14d", "30
 TIMELINE_BUCKETS = 48
 MOVERS = 50
 TOP_MOVERS = 10
-OUTLIER_Z = 3.0
+OUTLIER_Z = 3.5  # modified z-score; the usual cut-off for it
+BASELINE_MIN_BUCKETS = 4
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 IP_FIELDS = ("srcip", "dstip")
 BEACON_MAX_EVENTS = 5000
 BEACON_MIN_EVENTS = 8
+BEACON_MIN_PERIOD_SECONDS = 5  # alert times are compared to the second; below this the gaps are rounding
 BEACON_CANDIDATES = 10
 
 SCHEMA: Dict[int, Dict[str, str]] = {
@@ -218,8 +220,16 @@ def _movers(aggregation: Optional[Dict[str, Any]], key: str, named: bool) -> Dic
         rows.append(row)
     rising = sorted((r for r in rows if r["change"] > 0), key=lambda r: -r["change"])[:TOP_MOVERS]
     falling = sorted((r for r in rows if r["change"] < 0), key=lambda r: r["change"])[:TOP_MOVERS]
-    new = [r for r in rising if r["previous"] == 0]
-    return {"rising": rising, "falling": falling, "new": new}
+    # Everything that was absent before, not only what made the top risers: one first-time alert
+    # is the smallest of increases and the one an analyst most wants to see.
+    new = sorted((r for r in rows if r["previous"] == 0 and r["current"] > 0), key=lambda r: -r["current"])
+    return {
+        "rising": rising,
+        "falling": falling,
+        "new": new[:MOVERS],
+        "compared": len(rows),
+        "alerts_not_compared": (aggregation or {}).get("sum_other_doc_count", 0),
+    }
 
 
 def summarise_compare(aggs: Dict[str, Any], time_range: str) -> Dict[str, Any]:
@@ -232,7 +242,7 @@ def summarise_compare(aggs: Dict[str, Any], time_range: str) -> Dict[str, Any]:
     rules = _movers(aggs.get("rules"), "rule_id", True)
     agents = _movers(aggs.get("agents"), "agent_id", True)
     sources = _movers(aggs.get("source_ips"), "ip", False)
-    return {
+    result = {
         "current": {"window": f"last {time_range}", "alerts": current},
         "previous": {"window": f"the {time_range} before", "alerts": previous},
         "change": current - previous,
@@ -243,39 +253,77 @@ def summarise_compare(aggs: Dict[str, Any], time_range: str) -> Dict[str, Any]:
         "agents": {"rising": agents["rising"], "falling": agents["falling"]},
         "source_ips": {"rising": sources["rising"], "new": [r["ip"] for r in sources["new"]]},
     }
+    left_out = {
+        name: found["alerts_not_compared"]
+        for name, found in (("rules", rules), ("agents", agents), ("source_ips", sources))
+        if found["alerts_not_compared"]
+    }
+    if left_out:
+        result["not_compared"] = {
+            "alerts": left_out,
+            "note": f"Risers, fallers and new entries come from the {MOVERS} busiest of each kind over both windows. "
+            "The alerts counted here belong to quieter ones, which may include new rules or addresses. "
+            "Narrow the filters to see them.",
+        }
+    return result
+
+
+def _robust_scores(values: List[float]) -> Optional[Any]:
+    """Distance of a count from the median, in robust standard deviations (the modified z-score).
+
+    The mean and standard deviation are no use here: one extreme bucket moves both, and with n
+    buckets its own z-score cannot exceed the square root of n - 1, so a week of daily counts
+    could never show an outlier. The median and the median absolute deviation ignore it.
+    """
+    median = statistics.median(values)
+    mad = statistics.median(abs(v - median) for v in values)
+    if mad:
+        scale = mad / 0.6745
+    else:  # more than half the buckets are equal: fall back to the mean absolute deviation
+        scale = 1.253314 * statistics.fmean(abs(v - median) for v in values)
+    if not scale:
+        return None
+    return lambda count: round((count - median) / scale, 2)
 
 
 def summarise_baseline(buckets: List[Dict[str, Any]], interval: str) -> Dict[str, Any]:
     """Mean and spread of the complete buckets, and the ones that stand out from them."""
     counts = [(b.get("key"), b.get("doc_count", 0)) for b in buckets]
-    complete, latest = counts[:-1], counts[-1] if counts else None  # the last bucket is still filling
+    # The window runs from now minus the range to now, so the first bucket lost its start and
+    # the last is still filling. Neither is a full hour or day.
+    complete, latest = counts[1:-1], counts[-1] if counts else None
     values = [count for _, count in complete]
-    if len(values) < 2:
-        return {"interval": interval, "buckets": len(values), "note": "Too little history for a baseline."}
-    mean = statistics.fmean(values)
-    deviation = statistics.pstdev(values)
+    if len(values) < BASELINE_MIN_BUCKETS:
+        return {
+            "interval": interval,
+            "buckets": len(values),
+            "note": f"Too little history for a baseline: {len(values)} complete {interval} buckets, "
+            f"{BASELINE_MIN_BUCKETS} needed. Use a longer time_range or interval=hour.",
+        }
+    score = _robust_scores(values)
 
     def z(count: int) -> Optional[float]:
-        return round((count - mean) / deviation, 2) if deviation else None
+        return score(count) if score else None
 
     outliers = [
         {"start": _iso(key), "alerts": count, "z_score": z(count)}
         for key, count in complete
-        if deviation and (count - mean) / deviation >= OUTLIER_Z
+        if score and score(count) >= OUTLIER_Z
     ]
     outliers.sort(key=lambda row: -row["alerts"])
     last_key, last_count = complete[-1]
     result = {
         "interval": interval,
         "buckets": len(values),
-        "mean": round(mean, 1),
-        "standard_deviation": round(deviation, 1),
+        "mean": round(statistics.fmean(values), 1),
+        "standard_deviation": round(statistics.pstdev(values), 1),
         "median": statistics.median(values),
         "min": min(values),
         "max": max(values),
         "latest_complete": {"start": _iso(last_key), "alerts": last_count, "z_score": z(last_count)},
         "outliers": outliers[:TOP_MOVERS],
-        "outlier_rule": f"z-score of {OUTLIER_Z:g} or more above the mean",
+        "outlier_rule": f"z_score of {OUTLIER_Z:g} or more: the distance above the median, in units of the "
+        "median absolute deviation scaled to a standard deviation",
     }
     if latest:
         result["in_progress"] = {"start": _iso(latest[0]), "alerts": latest[1]}
@@ -490,6 +538,19 @@ def score_intervals(times: List[float]) -> Optional[Dict[str, Any]]:
     q1, median, q3 = _quantile(gaps, 0.25), _quantile(gaps, 0.5), _quantile(gaps, 0.75)
     if median <= 0:
         return None
+    if median < BEACON_MIN_PERIOD_SECONDS:
+        # A flood or a burst. Rounded to the second its gaps are all 1 or 2, which would read as
+        # a perfect timer; there is no period to measure at this resolution.
+        return {
+            "score": 0.0,
+            "verdict": "too dense to time: a flood or burst, not a beacon",
+            "events": len(distinct),
+            "period_seconds": None,
+            "median_gap_seconds": round(median, 1),
+            "duration_seconds": distinct[-1] - distinct[0],
+            "first_seen": _iso(distinct[0] * 1000),
+            "last_seen": _iso(distinct[-1] * 1000),
+        }
     mad = statistics.median(abs(gap - median) for gap in gaps)
     dispersion = max(0.0, 1.0 - mad / median)
     spread = q3 - q1

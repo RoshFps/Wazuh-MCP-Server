@@ -38,6 +38,7 @@ audit_logger = logging.getLogger("wazuh_mcp_server.audit")
 
 MAX_RULE_CHARS = 20_000
 MAX_CLAUSES = 300
+MAX_CONDITION_CLAUSES = 600  # clauses the condition may reference, counting each use of a selection
 MAX_DEPTH = 20
 MAX_REGEX_CHARS = 200
 MAX_STAGED_FILES = 1000
@@ -418,10 +419,57 @@ class _Build:
 # ---------------------------------------------------------------------- condition
 
 
+def _glob(pattern: str, name: str) -> bool:
+    """Whether name matches pattern, where * stands for any run of characters. Linear in the
+    lengths: a regular expression built from the pattern backtracks exponentially on a*a*a*b."""
+    p = n = 0
+    star, mark = -1, 0
+    while n < len(name):
+        if p < len(pattern) and pattern[p] == "*":
+            star, mark = p, n
+            p += 1
+        elif p < len(pattern) and pattern[p] == name[n]:
+            p += 1
+            n += 1
+        elif star >= 0:
+            mark += 1
+            p, n = star + 1, mark
+        else:
+            return False
+    return all(c == "*" for c in pattern[p:])
+
+
+def _clauses(query: Any) -> int:
+    """The leaf clauses of a built query."""
+    if isinstance(query, list):
+        return sum(_clauses(q) for q in query)
+    if isinstance(query, dict) and "bool" in query:
+        return sum(_clauses(part) for part in query["bool"].values() if isinstance(part, (list, dict)))
+    return 1
+
+
+class _Budget:
+    """What the conditions of one rule have referenced so far. A selection is built once and
+    its size is limited then, but a condition can name it any number of times."""
+
+    def __init__(self, selections: Dict[str, Dict[str, Any]]):
+        self.sizes = {name: _clauses(query) for name, query in selections.items()}
+        self.spent = 0
+
+    def use(self, name: str) -> None:
+        self.spent += self.sizes[name]
+        if self.spent > MAX_CONDITION_CLAUSES:
+            raise SigmaError(
+                f"the condition expands to more than {MAX_CONDITION_CLAUSES} clauses; "
+                "name each selection fewer times or split the rule"
+            )
+
+
 class _Condition:
     """and / or / not / parentheses / "1 of name*" / "all of them" over the selections."""
 
-    def __init__(self, text: str, selections: Dict[str, Dict[str, Any]]):
+    def __init__(self, text: str, selections: Dict[str, Dict[str, Any]], budget: Optional[_Budget] = None):
+        self.budget = budget or _Budget(selections)
         if "|" in text:
             raise SigmaError(
                 "aggregations in a condition (| count() ...) are not supported; they need a correlation engine"
@@ -487,6 +535,7 @@ class _Condition:
                 f"the condition names '{token}', which is not a selection ({', '.join(self.selections) or 'none'})"
             )
         self.used.add(token)
+        self.budget.use(token)
         return self.selections[token]
 
     def quantified(self, quantity: str, target: str) -> Dict[str, Any]:
@@ -495,11 +544,12 @@ class _Condition:
         else:
             if not re.fullmatch(r"[A-Za-z0-9_*]+", target):
                 raise SigmaError(f"'{target}' is not a selection name or pattern")
-            pattern = re.compile(".*".join(re.escape(piece) for piece in target.split("*")))
-            names = [n for n in self.selections if pattern.fullmatch(n)]
+            names = [n for n in self.selections if _glob(target, n)]
         if not names:
             raise SigmaError(f"'{quantity} of {target}' matches no selection")
         self.used.update(names)
+        for name in names:
+            self.budget.use(name)
         queries = [self.selections[n] for n in names]
         if quantity == "all":
             return queries[0] if len(queries) == 1 else {"bool": {"filter": queries}}
@@ -524,8 +574,9 @@ def to_query(
     conditions = condition if isinstance(condition, list) else [condition]
     queries = []
     used: Set[str] = set()
+    budget = _Budget(selections)
     for text in conditions:
-        parser = _Condition(text, selections)
+        parser = _Condition(text, selections, budget)
         queries.append(parser.parse())
         used |= parser.used
     unused = [name for name in selections if name not in used]

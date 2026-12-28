@@ -265,3 +265,88 @@ class TestServer:
         monkeypatch.setattr(mcp_server, "output_masker", None)
         error, text = await _call(monkeypatch, _Client(), "get_wazuh_agents", {})
         assert not error and "web-prod-01" in text and "10.1.2.3" in text
+
+
+class TestHostileAndAwkwardInput:
+    def test_login_attempts_cannot_rename_the_fields_of_later_results(self):
+        masker = _masker()
+        tried = ["data", "rule", "agent", "level", "description", "timestamp", "affected_items", "srcip", "zebra77"]
+        attempts = {"data": {"affected_items": [{"data": {"srcuser": name}} for name in tried]}}
+        masker.mask_result("Alerts:\n" + json.dumps(attempts))
+        later = masker.mask_result("Alerts:\n" + json.dumps(ALERT))
+        alert = json.loads(later.split("\n", 1)[1])["data"]["affected_items"][0]
+        assert set(alert) == set(ALERT["data"]["affected_items"][0])
+        assert alert["rule"] == {
+            "id": "5710",
+            "level": 5,
+            "description": ALERT["data"]["affected_items"][0]["rule"]["description"],
+        }
+        assert alert["data"]["srcip"] == "203.0.113.9"
+        # A name that is not a field or a common word is still masked in text
+        assert "zebra77" not in masker.mask_text("session opened for zebra77")
+
+    def test_common_words_tried_as_user_names_are_left_readable(self):
+        masker = _masker()
+        tried = {"data": [{"srcuser": name} for name in ("test", "failed", "critical", "server", "mail", "info")]}
+        masker.mask_result("Alerts:\n" + json.dumps(tried))
+        line = "sshd: authentication failed for test on mail server (critical)"
+        assert masker.mask_text(line) == line
+
+    def test_an_address_that_ends_a_sentence(self):
+        masker = _masker()
+        text = masker.mask_text("Failed login from 10.0.0.5. Hosts 10.0.0.5, 10.0.0.6.")
+        assert "10.0.0.5" not in text and "10.0.0.6" not in text and text.endswith(".")
+        assert masker.mask_text("version 10.0.0.5.1 of 10.0.0.5.example") == "version 10.0.0.5.1 of 10.0.0.5.example"
+
+    def test_the_first_spelling_of_a_name_is_the_one_given_back(self):
+        masker = _masker()
+        masked = masker.mask_result(
+            "Agents:\n" + json.dumps({"data": [{"id": "001", "name": "Web01", "status": "active"}]})
+        )
+        token = json.loads(masked.split("\n", 1)[1])["data"][0]["name"]
+        assert masker.mask_text("connection from web01") == f"connection from {token}"
+        assert masker.unmask({"name": token}) == {"name": "Web01"}
+
+    def test_a_name_after_a_backslash(self):
+        masker = _masker()
+        masker.mask_result("Alerts:\n" + json.dumps({"data": [{"srcuser": "alice.kowalski"}]}))
+        text = masker.mask_text(r"logon CORP\alice.kowalski from C:\Users\alice.kowalski\Desktop")
+        assert "alice.kowalski" not in text
+
+    def test_many_new_names_in_one_result_are_compiled_once(self):
+        import time
+
+        masker = _masker()
+        masker.mask_result("Agents:\n" + json.dumps({"data": [{"agent_name": f"old-host-{i}"} for i in range(3000)]}))
+        page = {"data": [{"agent_name": f"new-host-{i}"} for i in range(500)]}
+        started = time.perf_counter()
+        masked = masker.mask_result("Agents:\n" + json.dumps(page))
+        assert time.perf_counter() - started < 2 and "new-host-" not in masked
+
+    def test_a_long_url_encoded_line_is_quick(self):
+        import time
+
+        masker = _masker()
+        started = time.perf_counter()
+        text = masker.mask_text("GET /?q=" + "%41" * 21000 + " from bob@corp.example and vpn.corp.example")
+        assert time.perf_counter() - started < 1
+        assert "corp.example" not in text and "bob" not in text and "masked-email-" in text and "masked-host-" in text
+
+    def test_email_addresses(self):
+        masker = _masker()
+        assert (
+            masker.mask_text("mail a.b+c@corp.example, x@mail.corp.example; @corp.example").count("masked-email-") == 2
+        )
+        assert masker.unmask(masker.mask_text("to jane@corp.example")) == "to jane@corp.example"
+
+    def test_compact_encoding_is_masked_like_json(self, monkeypatch):
+        gcf = pytest.importorskip("gcf")
+        from wazuh_mcp_server import gcf_format
+
+        masker = _masker()
+        monkeypatch.setenv("RESPONSE_FORMAT", "gcf")
+        monkeypatch.setattr(gcf_format, "before_encoding", masker.mask_data)
+        text = masker.mask_result(gcf_format.render_result("Wazuh Alerts", ALERT, compact=True))
+        for secret in ("web-prod-01", "jsmith", "192.168.7.20", "corp.example", "wazuh-mgr-1"):
+            assert secret not in text, secret
+        assert "203.0.113.9" in text and gcf is not None

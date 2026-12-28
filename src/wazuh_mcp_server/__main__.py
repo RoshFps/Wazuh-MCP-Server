@@ -64,7 +64,7 @@ def main() -> None:
         # stdout belongs to the protocol from here on; logging already writes to stderr
         from wazuh_mcp_server import stdio
 
-        sys.exit(stdio.main())
+        stdio.exit_process(stdio.main())
     try:
         from wazuh_mcp_server.server import app
 

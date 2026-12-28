@@ -185,16 +185,36 @@ class TestBaselineAndHeatmap:
             "extended_bounds": {"min": "now-30d", "max": "now"},
         }
 
-    def test_baseline_leaves_out_the_bucket_still_filling(self):
-        counts = [10, 12, 9, 11, 10, 11, 9, 10, 12, 10, 11, 9, 100, 10, 3]
-        buckets = [{"key": MONDAY_9 + i * HOUR, "doc_count": n} for i, n in enumerate(counts)]
+    def test_baseline_leaves_out_the_partial_first_and_last_buckets(self):
+        counts = [4, 10, 12, 9, 11, 10, 11, 9, 10, 12, 10, 11, 9, 100, 10, 3]
+        buckets = [{"key": MONDAY_9 + (i - 1) * HOUR, "doc_count": n} for i, n in enumerate(counts)]
         data = at.summarise_baseline(buckets, "1h")
         assert data["buckets"] == 14 and data["max"] == 100 and data["min"] == 9 and data["median"] == 10.0
-        assert data["mean"] == round(sum(counts[:-1]) / 14, 1)
-        assert [o["alerts"] for o in data["outliers"]] == [100] and data["outliers"][0]["z_score"] >= 3
+        assert data["mean"] == round(sum(counts[1:-1]) / 14, 1)
+        assert [o["alerts"] for o in data["outliers"]] == [100] and data["outliers"][0]["z_score"] >= 3.5
         assert data["outliers"][0]["start"] == "2026-12-21T21:00:00Z"
-        assert data["latest_complete"]["alerts"] == 10 and data["latest_complete"]["z_score"] < 0
+        assert data["latest_complete"]["alerts"] == 10 and data["latest_complete"]["z_score"] == 0
         assert data["in_progress"] == {"start": "2026-12-21T23:00:00Z", "alerts": 3}
+
+    def test_one_bad_day_in_a_week_is_an_outlier(self):
+        # With the mean and standard deviation a bucket's z-score cannot pass sqrt(n - 1): 2.2 for
+        # the six full days of a 7d window. No day of a week could ever be flagged.
+        counts = [300, 1000, 1040, 980, 1010, 9000, 995, 400]
+        data = at.summarise_baseline(
+            [{"key": MONDAY_9 + i * 24 * HOUR, "doc_count": n} for i, n in enumerate(counts)], "1d"
+        )
+        assert data["buckets"] == 6 and [o["alerts"] for o in data["outliers"]] == [9000]
+
+    def test_mostly_equal_buckets_still_score(self):
+        counts = [0, 5, 5, 5, 5, 5, 5, 80, 5, 0]
+        data = at.summarise_baseline([{"key": MONDAY_9 + i * HOUR, "doc_count": n} for i, n in enumerate(counts)], "1h")
+        assert [o["alerts"] for o in data["outliers"]] == [80]
+
+    def test_a_day_of_daily_buckets_says_what_to_do(self):
+        note = at.summarise_baseline([{"key": MONDAY_9 + i * 24 * HOUR, "doc_count": 5} for i in range(2)], "1d")[
+            "note"
+        ]
+        assert "0 complete 1d buckets" in note and "longer time_range" in note
 
     def test_baseline_of_a_flat_series_has_no_z_scores(self):
         buckets = [{"key": MONDAY_9 + i * HOUR, "doc_count": 5} for i in range(6)]
@@ -204,6 +224,8 @@ class TestBaselineAndHeatmap:
 
     def test_baseline_needs_history(self):
         assert "Too little history" in at.summarise_baseline([{"key": MONDAY_9, "doc_count": 5}], "1d")["note"]
+        five = [{"key": MONDAY_9 + i * HOUR, "doc_count": 5} for i in range(5)]  # three complete
+        assert "Too little history" in at.summarise_baseline(five, "1h")["note"]
         assert "Too little history" in at.summarise_baseline([], "1d")["note"]
 
     def test_heatmap_folds_hours_into_weekdays(self):
@@ -489,3 +511,45 @@ class TestTools:
         for tool in ("get_alert_trends", "get_alert_geo_distribution", "detect_beaconing"):
             assert tool in mcp_server.READ_SCOPE_TOOLS and tool not in mcp_server.WRITE_SCOPE_TOOLS
             assert tool in TOOLSETS["analysis"]
+
+
+class TestAuditFixes:
+    def test_a_flood_is_not_a_beacon(self):
+        import random
+
+        rng = random.Random(7)
+        for rate in (5.0, 2.0, 0.5):
+            now, times = float(BASE), []
+            for _ in range(400):
+                now += rng.expovariate(rate)
+                times.append(now)
+            scored = at.score_intervals(times)
+            assert scored["score"] == 0.0 and "too dense" in scored["verdict"] and scored["period_seconds"] is None
+        burst = at.score_intervals([BASE + i for i in range(8)] + [BASE + 90000])
+        assert burst["score"] == 0.0
+
+    def test_a_slow_timer_and_a_fast_one_still_score(self):
+        assert at.score_intervals([BASE + i * 5 for i in range(40)])["score"] == 1.0
+        assert at.score_intervals([BASE + i * 3600 for i in range(12)])["verdict"] == "regular"
+
+    def test_a_new_rule_is_listed_even_when_it_is_not_a_top_riser(self):
+        def bucket(key, current, previous):
+            halves = {"buckets": {"current": {"doc_count": current}, "previous": {"doc_count": previous}}}
+            return {"key": key, "halves": halves, "name": {"buckets": [{"key": f"rule {key}"}]}}
+
+        rules = [bucket(str(1000 + i), 5000 + i, 100) for i in range(10)] + [bucket("92657", 7, 0)]
+        aggs = {
+            "halves": {"buckets": {"current": {"doc_count": 60000}, "previous": {"doc_count": 1000}}},
+            "rules": {"buckets": rules, "sum_other_doc_count": 0},
+        }
+        data = at.summarise_compare(aggs, "24h")
+        assert data["new_rules"] == ["92657"] and "not_compared" not in data
+
+    def test_what_the_comparison_left_out_is_stated(self):
+        aggs = {
+            "halves": {"buckets": {"current": {"doc_count": 10}, "previous": {"doc_count": 10}}},
+            "rules": {"buckets": [], "sum_other_doc_count": 0},
+            "source_ips": {"buckets": [], "sum_other_doc_count": 4321},
+        }
+        left = at.summarise_compare(aggs, "24h")["not_compared"]
+        assert left["alerts"] == {"source_ips": 4321} and "50 busiest" in left["note"]

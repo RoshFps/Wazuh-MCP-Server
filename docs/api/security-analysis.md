@@ -325,8 +325,8 @@ Alert volume over time. Every view is computed by the Indexer over all alerts in
 | View | Answers | Result |
 |------|---------|--------|
 | `timeline` | When did it happen? | `timeline`: up to 48 buckets of `{start, alerts}`; the Indexer picks the bucket size and reports it as `interval`. `busiest` is the largest bucket |
-| `compare` | Is it getting worse? | `current` and `previous` counts (the window and the equal window before it), `change`, `change_percent`, `direction`, and for rules, agents and source IPs the ten that rose most and fell most. `new_rules` and `source_ips.new` were absent from the previous window |
-| `baseline` | What is normal, and what was not? | `mean`, `standard_deviation`, `median`, `min`, `max` per hour or day, `outliers` (buckets three or more standard deviations above the mean), `latest_complete` with its z-score, and `in_progress` |
+| `compare` | Is it getting worse? | `current` and `previous` counts (the window and the equal window before it), `change`, `change_percent`, `direction`, and for rules, agents and source IPs the ten that rose most and fell most. `new_rules` and `source_ips.new` were absent from the previous window, whether or not they are among the top ten. `not_compared` appears when alerts fell outside the comparison |
+| `baseline` | What is normal, and what was not? | `mean`, `standard_deviation`, `median`, `min`, `max` per hour or day, `outliers` (buckets with a `z_score` of 3.5 or more), `latest_complete` with its `z_score`, and `in_progress` |
 | `heatmap` | Is it scheduled? | `rows`: for each weekday, 24 counts by hour of day; `by_weekday`, `by_hour`, the five `peaks` and `weekend_share_percent` |
 
 ### Example
@@ -363,8 +363,9 @@ Alert volume over time. Every view is computed by the Indexer over all alerts in
 ### Notes
 
 - `direction` is `rising` or `falling` when the count changed by 25% or more, otherwise `steady`. With nothing in the previous window it is `new activity` and `change_percent` is `null`.
-- `compare` ranks movers among the 50 most frequent rules, agents and source IPs of the two windows together. Something rarer than those is not listed.
-- `baseline` leaves the bucket that is still filling out of the statistics and shows it as `in_progress`. With fewer than two complete buckets it returns a note instead. A flat series has no z-scores.
+- `compare` ranks movers among the 50 most frequent rules, agents and source IPs of the two windows together. Something rarer than those is not listed; when that happens, `not_compared` gives the number of alerts left out for each kind.
+- `baseline` leaves the first bucket (cut short by the start of the window) and the last (still filling, shown as `in_progress`) out of the statistics. With fewer than four complete buckets it returns a note instead, so `interval=day` needs `time_range=7d` or `30d`.
+- `z_score` is the modified z-score: the distance from the median in units of the median absolute deviation, scaled to a standard deviation. Unlike a z-score from the mean, one extreme bucket does not hide itself by widening the spread, so a single bad day in a week is flagged. A flat series has no scores.
 - `heatmap` hours are UTC. It reads hourly counts, so a `30d` heatmap is 720 buckets folded into the grid.
 
 ---
@@ -488,6 +489,7 @@ Alerts in the same second count as one event. From the gaps between consecutive 
 - Fewer than 8 separate events are not scored (`score: null`).
 - At most the first 5,000 alerts of an address in the window are read; when there are more, `note` says how many were scored.
 - Without `ip`, the result lists `candidates` (highest score first) and `not_regular`, the number of scanned addresses below `min_score`.
+- An address whose alerts are less than 5 seconds apart on median gets score 0 and the verdict `too dense to time`. Alert times are compared to the second, so a flood or a burst would otherwise look like a perfect one-second timer.
 - The score sees only what Wazuh alerted on. A beacon that triggers no rule leaves nothing to measure, and a rule that fires on a schedule (a cron job, a health check) scores as high as an implant. Use `agent_id` or `rule_id` to narrow what is measured, then look at the events with [`get_entity_timeline`](#get_entity_timeline).
 
 ---

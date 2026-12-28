@@ -485,3 +485,117 @@ class TestRealProcess:
     def test_help_mentions_it(self):
         done = _run(b"", args=("--help",))
         assert done.returncode == 0 and b"--stdio" in done.stdout and b"MCP_STDIO_SCOPES" in done.stdout
+
+
+class TestStopping:
+    def _start(self):
+        return subprocess.Popen(
+            [sys.executable, "-m", "wazuh_mcp_server", "--stdio"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=ENV,
+        )
+
+    def _ready(self, process):
+        process.stdin.write(_line("server/discover", "ready") + b"\n")
+        process.stdin.flush()
+        assert json.loads(process.stdout.readline())["id"] == "ready"
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+    def test_sigterm_with_stdin_still_open_is_a_clean_exit(self):
+        import signal
+
+        process = self._start()
+        try:
+            self._ready(process)
+            process.send_signal(signal.SIGTERM)
+            assert process.wait(timeout=30) == 0
+            errors = process.stderr.read()
+            assert b"Fatal Python error" not in errors and b"Graceful shutdown completed" in errors
+        finally:
+            process.kill()
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+    def test_a_client_that_is_not_reading_cannot_keep_the_process_alive(self):
+        import signal
+        import threading
+        import time
+
+        process = self._start()
+        try:
+            self._ready(process)
+            threading.Thread(target=process.stderr.read, daemon=True).start()  # keep the log pipe from filling
+            for i in range(12):  # far more output than a pipe holds, and nobody reads it
+                process.stdin.write(_line("tools/list", i) + b"\n")
+            process.stdin.flush()
+            time.sleep(2)
+            process.send_signal(signal.SIGTERM)
+            assert process.wait(timeout=30) == 0
+        finally:
+            process.kill()
+
+    def test_end_of_input_with_unread_answers_still_ends(self):
+        import threading
+
+        process = self._start()
+        try:
+            self._ready(process)
+            threading.Thread(target=process.stderr.read, daemon=True).start()
+            for i in range(12):
+                process.stdin.write(_line("tools/list", i) + b"\n")
+            process.stdin.close()
+            assert process.wait(timeout=60) == 0
+        finally:
+            process.kill()
+
+
+class TestOneWriter:
+    @pytest.mark.asyncio
+    async def test_a_cancel_during_a_write_does_not_interleave_two_answers(self, monkeypatch):
+        import threading
+        import time
+
+        class Slow(io.BytesIO):
+            """Accepts a line in pieces, as a full pipe does, and notices a second writer."""
+
+            def __init__(self):
+                super().__init__()
+                self.inside = threading.Lock()
+                self.overlapped = False
+
+            def write(self, data):
+                if not self.inside.acquire(blocking=False):
+                    self.overlapped = True
+                    self.inside.acquire()
+                try:
+                    for start in range(0, len(data), 4096):
+                        super().write(data[start : start + 4096])
+                        time.sleep(0.002)
+                finally:
+                    self.inside.release()
+                return len(data)
+
+        async def big(params, session):
+            return {"tools": [{"name": "x" * 200_000}]}
+
+        monkeypatch.setitem(mcp_server.MCP_METHODS, "tools/list", big)
+
+        class Feed:
+            def __init__(self, lines):
+                self.lines = list(lines)
+
+            def readline(self, limit=-1):
+                if not self.lines:
+                    return b""
+                time.sleep(0.05)
+                return self.lines.pop(0) + b"\n"
+
+        cancel = json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1}})
+        stdout = Slow()
+        await asyncio.wait_for(
+            stdio.serve(Feed([_line("tools/list", 1), cancel.encode(), _line("tools/list", 2)]), stdout, READ), 30
+        )
+        assert not stdout.overlapped
+        for line in stdout.getvalue().splitlines():
+            json.loads(line)  # every line is whole

@@ -195,8 +195,13 @@ HUNTS: Dict[str, Hunt] = {
         (
             ("schtasks", "/create"),
             ("register-scheduledtask",),
-            ("crontab", " -"),
-            ("/etc/cron",),
+            # Installing an entry, not listing them (crontab -l) or cron running its own directories
+            ("crontab", " -e"),
+            ("| crontab",),
+            (">", "/etc/cron"),
+            ("tee ", "/etc/cron"),
+            ("cp ", "/etc/cron"),
+            ("mv ", "/etc/cron"),
             ("systemctl", "enable"),
             ("at ", "/every:"),
         ),
@@ -211,7 +216,11 @@ HUNTS: Dict[str, Hunt] = {
         (
             ("/dev/tcp/",),
             ("/dev/udp/",),
-            ("nc ", " -e "),
+            # "nc " alone also ends "rsync ", and "rsync -e ssh" is routine: require what -e runs
+            ("nc ", " -e /"),
+            ("nc ", " -e sh"),
+            ("nc ", " -e bash"),
+            ("nc ", " -e cmd"),
             ("ncat", " -e "),
             ("mkfifo", "nc "),
             ("socat", "exec:"),
@@ -280,7 +289,7 @@ HUNTS: Dict[str, Hunt] = {
             ("cat ", "/etc/shadow"),
             ("getent", "passwd"),
         ),
-        ("domain admins", "nltest domain_trusts", "etc shadow"),
+        ("domain admins", "nltest domain_trusts"),  # not "etc shadow": every FIM alert on the file has it
     ),
 }
 
@@ -515,10 +524,14 @@ async def run_hunt(
             f"No match in the {where} of this window. That is not proof the technique was not used: the hunt sees "
             "only what the agents log and Wazuh stores"
             + (
-                "."
-                if events or major >= 5
-                else ", and on Wazuh 4.x only events that raised an alert. Command lines need process auditing "
-                "(Sysmon or event 4688 on Windows, auditd execve rules on Linux)."
+                ". Command lines longer than 4,096 characters are not searchable on Wazuh 5.x."
+                if major >= 5
+                else (
+                    "."
+                    if events
+                    else ", and on Wazuh 4.x only events that raised an alert. Command lines need process auditing "
+                    "(Sysmon or event 4688 on Windows, auditd execve rules on Linux)."
+                )
             )
         )
     else:

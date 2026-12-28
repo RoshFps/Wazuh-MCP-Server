@@ -633,3 +633,48 @@ class TestDomainValidation:
     def test_invalid(self, domain):
         with pytest.raises(ToolValidationError):
             validate_indicator(domain, "domain")
+
+
+class TestAddressSpellingsThatResolveInside:
+    """A URL host can spell a private address in ways ipaddress rejects and resolvers accept.
+    None of them may reach an outside service."""
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://10.0.0.1./admin?session=abc",
+            "http://192.168.10.5.:8443/login",
+            "http://169.254.169.254./latest/meta-data/",
+            "http://0x0a.0.0.1/",
+            "http://010.0.0.1/",
+            "http://127.1/",
+            "http://167772161/",
+            "http://%31%30.0.0.1/",
+            "http://[64:ff9b::a00:1]/",  # NAT64 form of 10.0.0.1
+            "http://[::ffff:10.0.0.1]/",
+            "http://[2002:a00:1::]/",  # 6to4 form of 10.0.0.1
+            "http://8.8.8.8.1/",  # not an address and not a name
+            "http://intranet./x",
+        ],
+    )
+    def test_refused(self, url):
+        value, why = _intel().prepare("url", url)
+        assert value is None and why
+
+    @pytest.mark.parametrize(
+        "url,sent",
+        [
+            ("http://8.8.8.8/x", "http://8.8.8.8/x"),
+            ("https://login.office365.com/a?b=1#frag", "https://login.office365.com/a?b=1"),
+            ("http://[2606:4700:4700::1111]/", "http://[2606:4700:4700::1111]/"),
+            ("http://[64:ff9b::808:808]/", "http://[64:ff9b::808:808]/"),  # NAT64 form of 8.8.8.8
+            ("http://example.com./x", "http://example.com./x"),
+            ("http://xn--80ak6aa92e.com/", "http://xn--80ak6aa92e.com/"),
+        ],
+    )
+    def test_public_hosts_still_go(self, url, sent):
+        assert _intel().prepare("url", url) == (sent, None)
+
+    @pytest.mark.parametrize("domain", ["10.0.0.1.", "127.1", "0x7f.1", "host.123"])
+    def test_a_domain_indicator_that_is_really_an_address(self, domain):
+        assert _intel().prepare("domain", domain)[0] is None
