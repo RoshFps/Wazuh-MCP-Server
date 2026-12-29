@@ -2746,15 +2746,31 @@ async def handle_tools_list(params: Dict[str, Any], session: MCPSession) -> Dict
             "name": "get_agent_services",
             "description": (
                 "Get the service inventory of one Wazuh agent: Windows services, systemd units or launchd jobs "
-                "with their state, start type and executable, optionally filtered by name or state. Paged like "
+                "with their state, start type and executable, optionally filtered by identifier, name or state. Paged like "
                 "get_agent_processes. Needs Wazuh 4.14 or later"
             ),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "agent_id": {"type": "string", "description": "ID of the agent"},
-                    "name": {"type": "string", "description": "Exact service name, e.g. 'W3SVC' or 'ssh.service'"},
-                    "name_contains": {"type": "string", "description": "Part of the service name"},
+                    "service_id": {
+                        "type": "string",
+                        "description": (
+                            "Exact service identifier, e.g. 'W3SVC' or 'ssh.service'. Use this for Windows services: "
+                            "it is the same on every installation"
+                        ),
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": (
+                            "Exact service name. On Windows this is the display name ('World Wide Web Publishing "
+                            "Service'), which is translated on localized systems; prefer service_id there"
+                        ),
+                    },
+                    "name_contains": {
+                        "type": "string",
+                        "description": "Part of the service name (display name on Windows)",
+                    },
                     "state": {"type": "string", "description": "State as recorded, e.g. 'RUNNING' or 'active'"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
                     "offset": {
@@ -2766,7 +2782,7 @@ async def handle_tools_list(params: Dict[str, Any], session: MCPSession) -> Dict
                     "select": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Return only these fields, e.g. ['service.name', 'service.state', 'service.start_type']",
+                        "description": "Return only these fields, e.g. ['service.id', 'service.name', 'service.state']",
                     },
                 },
                 "required": ["agent_id"],
@@ -4471,6 +4487,7 @@ async def handle_tools_call(params: Dict[str, Any], session: MCPSession) -> Dict
                 _inventory_text(arguments, "name_contains", _CONTAINS_TEXT),
                 _inventory_text(arguments, "state", _CONTAINS_TEXT),
                 _inventory_select(arguments),
+                _inventory_text(arguments, "service_id", _CONTAINS_TEXT),
             )
             _success = True
             return _tool_result(f"Agent Services:\n{json.dumps(result, indent=2, default=str)}")
