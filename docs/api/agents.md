@@ -339,18 +339,20 @@ Returns the syscollector service inventory for one agent: Windows services, syst
 | Name | Type | Required | Default | Constraints |
 |------|------|----------|---------|-------------|
 | `agent_id` | string | yes | | Agent ID |
-| `name` | string | no | | Exact service name, e.g. `W3SVC`, `ssh.service`. Letters, digits, spaces and `. - _` |
+| `service_id` | string | no | | Exact service identifier, e.g. `W3SVC`, `ssh.service`. Letters, digits, spaces and `. - _` |
+| `name` | string | no | | Exact service name. On Windows this is the display name (`World Wide Web Publishing Service`). Same characters |
 | `name_contains` | string | no | | Part of the name. Same characters |
 | `state` | string | no | | State as recorded, e.g. `RUNNING`, `STOPPED` (Windows), `active`, `inactive` (systemd) |
 | `limit` | integer | no | `100` | 1 to 1000 |
 | `offset` | integer | no | `0` | Records to skip. On 5.x `offset + limit` may not exceed 10,000 |
-| `select` | array of strings | no | all fields | Field names, e.g. `["service.name", "service.state", "service.start_type"]` |
+| `select` | array of strings | no | all fields | Field names, e.g. `["service.id", "service.name", "service.state"]` |
 
 ### Notes
 
+- On Windows `service.id` is the service's own name (`W3SVC`) and `service.name` is its display name, which is translated on localized installations. Look a Windows service up with `service_id`; `name` only matches the display name there.
 - Wazuh collects services from 4.14.0. On an older 4.x Manager the endpoint does not exist and the tool returns an error that says so. The agent must also be 4.14 or later to report them.
-- Records are nested: `service` (`name`, `description`, `state`, `sub_state`, `start_type`, `enabled`, `type`, `exit_code` and others), `process` (`pid`, `executable`, `user_name`) and `file.path`. Which fields are filled depends on the operating system.
-- On 4.x the endpoint has no filter parameters, so the filters are sent as a `q` query (`service.name=W3SVC;service.state=RUNNING`). The tool accepts letters, digits, spaces and `. - _` in these filters, the characters every supported Manager takes in `q`; for a name with others, such as `user@1000.service`, search for a part of it.
+- Records are nested: `service` (`id`, `name`, `description`, `state`, `sub_state`, `start_type`, `enabled`, `type`, `exit_code` and others), `process` (`pid`, `executable`, `user_name`) and `file.path`. Which fields are filled depends on the operating system.
+- On 4.x the endpoint has no filter parameters, so the filters are sent as a `q` query (`service.id=W3SVC;service.state=RUNNING`). The tool accepts letters, digits, spaces and `. - _` in these filters, the characters every supported Manager takes in `q`; for a name with others, such as `user@1000.service`, search for a part of it.
 - `name_contains` ignores case on 5.x. On 4.x it is the Manager's `~` operator.
 - `page` and `select` work as in [`get_agent_processes`](#get_agent_processes).
 - It is the periodic inventory: a service stopped since the last scan still shows its old state. `scan.time` is when the record was taken.
@@ -358,7 +360,7 @@ Returns the syscollector service inventory for one agent: Windows services, syst
 ### Example
 
 ```json
-{"agent_id": "012", "name": "W3SVC", "select": ["service.name", "service.state", "service.start_type", "process.pid"]}
+{"agent_id": "012", "service_id": "W3SVC", "select": ["service.id", "service.name", "service.state", "process.pid"]}
 ```
 
 ```text
@@ -366,7 +368,7 @@ Agent Services:
 {
   "data": {
     "affected_items": [
-      {"service": {"name": "W3SVC", "state": "RUNNING", "start_type": "AUTO_START"}, "process": {"pid": 2456}}
+      {"service": {"id": "W3SVC", "name": "World Wide Web Publishing Service", "state": "RUNNING"}, "process": {"pid": 2456}}
     ],
     "total_affected_items": 1,
     "total_failed_items": 0,
