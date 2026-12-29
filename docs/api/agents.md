@@ -1,6 +1,6 @@
 # Agents
 
-Tools in the `agents` toolset. On Wazuh 4.x they read from the Wazuh Manager API and do not need the Indexer, except `search_installed_software` and `search_process_inventory`, which read the inventory indices on both versions. On Wazuh 5.x the process, port, service, hotfix, OS and package inventories come from the Indexer (`wazuh-states-inventory-*`), because 5.0 removed the syscollector endpoints.
+Tools in the `agents` toolset. On Wazuh 4.x they read from the Wazuh Manager API and do not need the Indexer, except `search_installed_software`, `search_process_inventory` and `search_service_inventory`, which read the inventory indices on both versions. On Wazuh 5.x the process, port, service, hotfix, OS and package inventories come from the Indexer (`wazuh-states-inventory-*`), because 5.0 removed the syscollector endpoints.
 
 | Tool | Purpose | Manager API endpoint |
 |------|---------|----------------------|
@@ -15,6 +15,7 @@ Tools in the `agents` toolset. On Wazuh 4.x they read from the Wazuh Manager API
 | [`get_agent_packages`](#get_agent_packages) | Installed version of one package on one agent | `GET /syscollector/{agent_id}/packages` |
 | [`search_installed_software`](#search_installed_software) | Which agents have a package, across the fleet | none (Indexer); `GET /agents` for coverage |
 | [`search_process_inventory`](#search_process_inventory) | Which agents run a process, across the fleet | none (Indexer); `GET /agents` for coverage |
+| [`search_service_inventory`](#search_service_inventory) | Which agents have a service, across the fleet | none (Indexer); `GET /agents` for coverage |
 | [`get_agent_configuration`](#get_agent_configuration) | Agent group configuration | `GET /agents`, `GET /groups/{group}/configuration` |
 
 Agent IDs are 1 to 5 digits and are zero-padded to three digits (`"3"` becomes `"003"`). Conventions shared by all tools are described in the [tool reference overview](README.md).
@@ -723,6 +724,79 @@ Process Inventory:
     ],
     "coverage": {"agents_in_scope": 172, "agents_with_inventory": 170, "agents_without_inventory": 2, "without_inventory": [{"id": "044", "name": "WIN-OLD", "status": "disconnected"}, {"id": "171", "name": "WIN-NEW", "status": "never_connected"}]},
     "interpretation": "2 agent(s) in scope have no process inventory (syscollector disabled or not reported yet). For them this search says nothing: not found is not the same as not running."
+  }
+}
+```
+
+---
+
+## search_service_inventory
+
+Searches the service inventory of every agent in one Indexer query: which hosts have a service
+installed, whatever its state. Use it for fleet questions ("which servers have IIS?", "where is
+sshd installed but stopped?"); for all services of one agent use
+[`get_agent_services`](#get_agent_services).
+
+- **Scope:** `wazuh:read`
+- **Data source:** Indexer, `wazuh-states-inventory-services-*` (Wazuh 4.14 and later) or
+  `wazuh-states-inventory-services` (Wazuh 5.x); on 4.x with `os_platform` also
+  `wazuh-states-inventory-system-*`. Manager API `GET /agents` for the coverage figures.
+- **Requires:** `WAZUH_INDEXER_HOST`. Wazuh collects services from 4.14.0; older versions have
+  no service inventory and the tool returns an error that says so.
+
+### Parameters
+
+| Name | Type | Required | Default | Constraints |
+|------|------|----------|---------|-------------|
+| `service_id` | string | no | | Exact service identifier, any case, e.g. `W3SVC`, `ssh.service` |
+| `name_contains` | string | no | | Part of the identifier or of the display name, any case |
+| `state` | string | no | | State as recorded, any case, e.g. `RUNNING`, `STOPPED` (Windows), `active`, `inactive` (systemd) |
+| `start_type` | string | no | | Start type as recorded, any case, e.g. `AUTO_START`, `DEMAND_START`, `DISABLED` (Windows) |
+| `os_platform` | string | no | | Platform as Wazuh reports it (`windows`, `ubuntu`, `darwin`) or OS type (`linux`, `macos`) |
+| `agent_id` | string | no | all agents | Agent ID |
+| `group_by` | string | no | | `service` or `agent`: counts for the whole fleet instead of records |
+| `limit` | integer | no | `100` | 1 to 500 |
+| `offset` | integer | no | `0` | `offset + limit` at most 10,000 |
+| `coverage` | boolean | no | `true` | Report agents in scope without a service inventory |
+
+Text filters take up to 256 characters without control characters. All filters are combined with AND; with none, the tool lists the whole inventory.
+
+### Notes
+
+- **Identifier and name.** On Windows `service.id` is the service's own name (`W3SVC`) and `service.name` is the display name (`World Wide Web Publishing Service`), which is translated on localized installations. `service_id` is therefore the filter that works across a fleet; `name_contains` looks in both fields.
+- **It is an inventory, not a live view.** A service stopped or started since the last syscollector scan still shows its old state.
+- `coverage` works as in [`search_installed_software`](#search_installed_software). Agents older than 4.14 do not report services, so on a mixed fleet they are listed as agents without an inventory; for them "not found" does not mean "not installed", and `interpretation` says so in words.
+- `group_by: "service"` returns, per identifier, the number of records and agents, the count per state and up to 50 agent names (`agent_names_not_listed` when there are more).
+- `group_by: "agent"` returns the number of matching services per agent.
+- Records carry `agent_id`, `agent_name`, `agent_ip`, `service_id`, `name`, `description`, `state`, `sub_state`, `start_type`, `enabled`, `type`, `pid`, `executable` and `user` where recorded. On 5.x also `os` and `inventory_scan_time`.
+- Partial matches are wildcard queries (`*text*`) and cost more than exact ones on a large fleet. Prefer `service_id` when the identifier is known.
+
+### Example
+
+Which Windows hosts have the IIS service, and in which state:
+
+```json
+{"service_id": "W3SVC", "os_platform": "windows", "group_by": "service"}
+```
+
+```text
+Service Inventory:
+{
+  "data": {
+    "wazuh_major_version": 4,
+    "index": "wazuh-states-inventory-services-*",
+    "filters": {"service_id": "W3SVC", "os_platform": "windows"},
+    "total_matches": 9,
+    "affected_agents": 9,
+    "offset": 0,
+    "group_by": "service",
+    "returned": 1,
+    "has_more": false,
+    "total_groups": 1,
+    "groups": [
+      {"service_id": "W3SVC", "records": 9, "agents": 9, "states": {"RUNNING": 7, "STOPPED": 2}, "agent_names": ["WEB-01", "WEB-02", "WEB-03"]}
+    ],
+    "coverage": {"agents_in_scope": 172, "agents_with_inventory": 172, "agents_without_inventory": 0}
   }
 }
 ```
